@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "chinook-legacy-graph": {
+      "command": "relate",
+      "args": ["serve", "--mcp", "stdio", "--database", "stores/chinook-legacy.rl", "--read-only"]
+    }
+  }
+}

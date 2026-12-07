@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sql-to-graph"
+version = "0.1.0"
+description = "Turn a SQLite database into a Relate graph, and recover the relationships its schema never declared."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+dependencies = ["relate-db==1.5.0"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+sql-to-graph = "sql_to_graph.__main__:main"
+
+[tool.setuptools]
+packages = ["sql_to_graph"]
