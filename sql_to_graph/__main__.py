@@ -10,6 +10,7 @@ import time
 from .catalog import read_catalog
 from .infer import infer_foreign_keys
 from .load import load
+from .report import write_report
 
 
 class RelateSink:
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--infer", action="store_true", help="infer undeclared foreign keys")
     p.add_argument("--min-confidence", type=float, default=0.8, help="accept inferred keys at or above this (default 0.8)")
     p.add_argument("--schema-only", action="store_true", help="write the schema layer only")
+    p.add_argument("--report", help="write a Markdown report of inferred keys to this file")
     p.add_argument("--answer-key", help="JSON of known foreign keys, to score the inference")
     a = p.parse_args(argv)
 
@@ -79,6 +81,9 @@ def main(argv: list[str] | None = None) -> int:
         stats = load(cat, sink, accepted, candidates, schema_only=a.schema_only)
     finally:
         sink.close()
+    if a.report:
+        write_report(a.report, cat, accepted, candidates, a.min_confidence, a.out)
+        print(f"report: {a.report}")
     stats["statements"] = sink.statements
     stats["seconds"] = round(time.time() - t0, 2)
     if a.answer_key:

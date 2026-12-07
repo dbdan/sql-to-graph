@@ -10,7 +10,8 @@ echo; echo "== Import Chinook with its declared keys"
 $PY -m sql_to_graph data/chinook.sqlite --out stores/chinook.rl
 echo; echo "== Import the legacy copy (no declared keys) and infer them"
 $PY -m sql_to_graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl --infer \
-    --answer-key data/chinook-legacy.answer-key.json
+    --answer-key data/chinook-legacy.answer-key.json \
+    --report docs/chinook-legacy-report.md
 for q in queries/*.cypher; do
   echo; echo "== $q on stores/chinook-legacy.rl"
   $PY -m sql_to_graph.query stores/chinook-legacy.rl "$q"

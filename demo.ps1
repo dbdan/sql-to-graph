@@ -7,7 +7,7 @@ Remove-Item -ErrorAction SilentlyContinue stores/chinook.rl, stores/chinook-lega
 Write-Host "`n== Import Chinook with its declared keys"
 & $py -m sql_to_graph data/chinook.sqlite --out stores/chinook.rl
 Write-Host "`n== Import the legacy copy (no declared keys) and infer them"
-& $py -m sql_to_graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl --infer --answer-key data/chinook-legacy.answer-key.json
+& $py -m sql_to_graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl --infer --answer-key data/chinook-legacy.answer-key.json --report docs/chinook-legacy-report.md
 Get-ChildItem queries/*.cypher | ForEach-Object {
   Write-Host "`n== $($_.Name) on stores/chinook-legacy.rl"
   & $py -m sql_to_graph.query stores/chinook-legacy.rl $_.FullName
