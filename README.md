@@ -87,7 +87,7 @@ relate --database stores/chinook-legacy.rl --read-only \
   "MATCH (a:SqlColumn)-[r:INFERRED_REFERENCES]->(b:SqlColumn) RETURN a.table, a.name, b.table, r.confidence, r.reason"
 ```
 
-**Ask an agent:** with the Relate CLI on your `PATH`, open the repo in Claude Code or another MCP client. `.mcp.json` starts `relate serve --mcp stdio --database stores/chinook-legacy.rl --read-only`, which exposes `read_cypher` and `get_schema` and refuses writes.
+**Ask an agent:** with the Relate CLI on your `PATH`, open the repo in Claude Code or another MCP client. `.mcp.json` starts `relate serve --mcp stdio --database stores/chinook-legacy.rl --read-only`, which exposes `read_cypher` and `get_schema` and refuses writes. Claude Code asks you to approve the project's MCP server the first time you open the folder. Check it with `/mcp`. `AGENTS.md` tells the agent to answer from the graph, not from the files.
 
 **Tests:** `pytest` checks that inference on the legacy copy recovers at least 9 known keys with no false positives.
 
