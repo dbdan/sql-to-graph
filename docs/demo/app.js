@@ -1,0 +1,574 @@
+// The guided demo. Every fact on the right comes from a Cypher query against Relate running in the worker.
+import { Engine } from "./engine.js";
+import { el, fmtInt, fmtNum, fmtMs, resultTable, showValue, reducedMotion } from "./util.js";
+import { renderSchema, drawIn, looksLikeKey } from "./schema.js";
+import { cleanCypher } from "./replay.js";
+
+const engine = new Engine();
+const stageView = document.getElementById("stage-view");
+const stageLoading = document.getElementById("stage-loading");
+const statusChip = document.getElementById("status");
+const statusText = document.getElementById("status-text");
+
+let S = null;               // everything read from the graph at load time
+let token = 0;              // bumps on every step render, so late answers are dropped
+let cleanup = () => {};
+let consoleState = { text: null, preset: null, result: null };
+
+const Q = {
+  version: "CALL dbms.components() YIELD name, versions RETURN name, versions",
+  nodes: "MATCH (n) RETURN count(n) AS nodes",
+  rels: "MATCH ()-[r]->() RETURN count(r) AS relationships",
+  db: "MATCH (d:SqlDatabase) RETURN d.name AS name, d.source_path AS source_path",
+  tables: "MATCH (t:SqlTable) RETURN t.name AS name, t.row_count AS rows, t.is_join_table AS join ORDER BY name",
+  columns: "MATCH (t:SqlTable)-[:HAS_COLUMN]->(c:SqlColumn) "
+    + "RETURN t.name AS table, c.name AS name, c.type AS type, c.is_primary_key AS pk ORDER BY id(c)",
+  links: "MATCH (a:SqlColumn)-[r:REFERENCES|INFERRED_REFERENCES|CANDIDATE_REFERENCES]->(b:SqlColumn) "
+    + "RETURN type(r) AS type, a.table AS from_table, a.name AS from_col, b.table AS to_table, b.name AS to_col, "
+    + "r.confidence AS confidence, r.reason AS reason, r.graph_rel_type AS graph_rel_type ORDER BY type DESC, confidence DESC, from_table, from_col",
+  evidence: "MATCH (a:SqlColumn {table: $table, name: $column})-[r:REFERENCES|INFERRED_REFERENCES|CANDIDATE_REFERENCES]->(b:SqlColumn) "
+    + "RETURN type(r) AS status, b.table AS to_table, b.name AS to_column, r.confidence AS confidence, "
+    + "r.name_score AS name_score, r.containment AS containment, r.distinct_checked AS distinct_checked, "
+    + "r.orphans AS orphans, r.reason AS reason, r.graph_rel_type AS graph_rel_type",
+  dependents: "MATCH p = (c:Customer {CustomerId: $id})<-[*1..3]-(dep) "
+    + "RETURN length(p) AS hops, labels(dep)[0] AS label, id(dep) AS id, id(nodes(p)[-2]) AS parent, "
+    + "type(last(relationships(p))) AS via, properties(dep) AS props ORDER BY hops, id",
+  customer: "MATCH (c:Customer {CustomerId: $id}) RETURN id(c) AS id, properties(c) AS props",
+};
+
+const KIND = { INFERRED_REFERENCES: "inferred", CANDIDATE_REFERENCES: "candidate", REFERENCES: "declared" };
+const plural = (n, one, many = one + "s") => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
+// ---------- Loading ----------
+
+async function fetchJson(name) {
+  const r = await fetch(new URL("./" + name, import.meta.url));
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+  return r.json();
+}
+
+async function loadGraph() {
+  statusChip.classList.remove("ok", "bad");
+  statusText.textContent = "Loading the graph into Relate…";
+  const info = await engine.load();
+  const [ver] = await Promise.all([engine.rows(Q.version)]);
+  const relate = ver.find(r => r.name === "Relate");
+  const nodes = (await engine.rows(Q.nodes))[0].nodes;
+  const rels = (await engine.rows(Q.rels))[0].relationships;
+  const db = (await engine.rows(Q.db))[0] || {};
+  const tables = await engine.rows(Q.tables);
+  const columns = await engine.rows(Q.columns);
+  const links = await engine.rows(Q.links);
+  for (const t of tables) t.columns = columns.filter(c => c.table === t.name);
+  const facts = { version: relate ? relate.versions[0] : "", nodes, rels, loadMs: info.wallMs, db, store: info.store };
+  statusText.textContent = `Relate ${facts.version} running in your browser · ${fmtInt(nodes)} nodes · `
+    + `${fmtInt(rels)} relationships · loaded in ${(info.wallMs / 1000).toFixed(1)} s`;
+  statusChip.classList.add("ok");
+  return { facts, tables, columns, links };
+}
+
+async function start() {
+  try {
+    const [queries, meta] = await Promise.all([fetchJson("queries.json"), fetchJson("meta.json")]);
+    const g = await loadGraph();
+    S = { ...g, queries, meta };
+    stageLoading.hidden = true;
+    stageView.hidden = false;
+    window.demoNav.onChange(showStep);
+    window.__demo = { engine, state: () => S, ready: true };
+  } catch (e) {
+    console.warn("sql-to-graph demo:", e);
+    window.demoFatal("The Relate engine did not start (" + e.message + ").");
+    window.__demo = { ready: false, error: String(e.message) };
+  }
+}
+
+// ---------- Shared pieces ----------
+
+function caption(title, text, facts) {
+  return el("div", { class: "caption" },
+    el("h2", {}, title),
+    text ? el("p", {}, text) : null,
+    facts ? el("div", { class: "facts" }, facts.map(([k, v]) => el("span", {}, k + " ", el("b", {}, v)))) : null);
+}
+
+const declaredCount = () => S.links.filter(l => l.type === "REFERENCES").length;
+const linkKey = (ft, fc, tt, tc) => `${ft}.${fc}>${tt}.${tc}`;
+const query = file => S.queries.queries.find(q => q.file.endsWith(file));
+
+function keyColumns() {
+  const s = new Set();
+  for (const l of S.links) { s.add(l.from_table + "." + l.from_col); s.add(l.to_table + "." + l.to_col); }
+  for (const [a, b, c, d] of S.meta.answer_key.foreign_keys) { s.add(a + "." + b); s.add(c + "." + d); }
+  return s;
+}
+
+function graphLinks({ withCandidates = true, withMissed = false } = {}) {
+  const out = [];
+  const missed = withMissed ? scoreAgainstKey().missed : [];
+  const missedKeys = new Set(missed.map(m => linkKey(...m)));
+  for (const l of S.links) {
+    const kind = KIND[l.type];
+    if (kind === "candidate" && !withCandidates) continue;
+    const k = linkKey(l.from_table, l.from_col, l.to_table, l.to_col);
+    if (missedKeys.has(k)) continue;   // drawn below as a missed key
+    out.push({
+      kind, from: [l.from_table, l.from_col], to: [l.to_table, l.to_col], data: l,
+      label: fmtNum(l.confidence, "FLOAT"),
+      aria: `${l.from_table}.${l.from_col} to ${l.to_table}.${l.to_col}, ${kind}, confidence ${fmtNum(l.confidence, "FLOAT")}. Show evidence.`,
+    });
+  }
+  for (const m of missed) {
+    out.push({
+      kind: "missed", from: [m[0], m[1]], to: [m[2], m[3]], data: null, missed: m, label: "missed",
+      aria: `${m[0]}.${m[1]} to ${m[2]}.${m[3]}, a real key the tool did not infer. Show why.`,
+    });
+  }
+  return out;
+}
+
+function scoreAgainstKey() {
+  const truth = S.meta.answer_key.foreign_keys;
+  const tset = new Set(truth.map(k => linkKey(...k)));
+  const inferred = S.links.filter(l => l.type !== "CANDIDATE_REFERENCES");
+  const iset = new Set(inferred.map(l => linkKey(l.from_table, l.from_col, l.to_table, l.to_col)));
+  return {
+    expected: truth.length,
+    recovered: [...iset].filter(k => tset.has(k)).length,
+    falsePositives: inferred.filter(l => !tset.has(linkKey(l.from_table, l.from_col, l.to_table, l.to_col))),
+    missed: truth.filter(k => !iset.has(linkKey(...k))),
+    review: S.links.filter(l => l.type === "CANDIDATE_REFERENCES"),
+  };
+}
+
+function legend(items) {
+  const parts = {
+    inferred: [el("span", { class: "sw inf" }), "inferred (confidence)"],
+    candidate: [el("span", { class: "sw cand" }), "candidate, for review"],
+    missed: [el("span", { class: "sw miss" }), "real key, not inferred"],
+    keyish: [el("span", { class: "box keyish" }), "looks like a key, nothing says so"],
+  };
+  return el("div", { class: "legend" }, items.map(i => el("span", {}, ...parts[i])));
+}
+
+function schemaBlock(opts) {
+  const svg = el("svg", { role: "group", "aria-label": opts.aria || "Schema graph" });
+  const wrap = el("div", { class: "graph-wrap" }, svg);
+  if (opts.height) wrap.style.cssText = `flex: 0 0 auto; height: ${opts.height}; min-height: 0`;
+  const holder = { svg, wrap, r: null };
+  // Render once attached, so SVG lengths can be measured.
+  holder.render = () => { holder.r = renderSchema(svg, S.tables, opts); return holder.r; };
+  return holder;
+}
+
+function setLinkState(r, pred, cls) {
+  for (const o of r.links) {
+    const on = pred(o);
+    o.g.classList.toggle(cls, on);
+    if (o.lblHolder) o.lblHolder.classList.toggle(cls, on);
+  }
+}
+
+// ---------- Steps ----------
+
+const STEPS = { 1: step1, 2: step2, 3: step3, 4: step4, 5: step5, 6: step6, 7: step7 };
+
+function showStep(n) {
+  if (!S) return;
+  cleanup(); cleanup = () => {};
+  const my = ++token;
+  stageView.replaceChildren();
+  stageView.dataset.step = n;
+  STEPS[n](my);
+}
+
+function step1() {
+  const total = S.tables.reduce((s, t) => s + t.rows, 0);
+  const g = schemaBlock({ mode: "rows", aria: "Tables in the legacy database, with row counts" });
+  stageView.append(
+    caption(`You inherit a database. ${S.tables.length} tables, ${fmtInt(total)} rows, and nothing says how the tables connect.`,
+      `Each box is a table in ${S.facts.db.name || "the database"}, read from the graph. The bar is its row count on a log scale.`,
+      [["Tables", fmtInt(S.tables.length)], ["Rows", fmtInt(total)], ["Declared foreign keys", fmtInt(declaredCount())]]),
+    g.wrap);
+  g.render();
+}
+
+function step2() {
+  const cols = S.tables.flatMap(t => t.columns);
+  const keyish = cols.filter(looksLikeKey);
+  const named = keyish.filter(c => c.name.includes("_")).map(c => c.name);
+  const g = schemaBlock({ mode: "columns", highlightKeyish: true, aria: "Tables and their columns" });
+  stageView.append(
+    caption(`${fmtInt(cols.length)} columns. ${plural(keyish.length, "looks", "look")} like a key, but nothing says so.`,
+      `Highlighted: columns that are not their table's primary key, with names that end like a key (Id, _no, _ref, _code). `
+      + (named.length ? `Legacy names such as ${named.slice(0, 3).join(", ")} give only a hint.` : ""),
+      [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]]),
+    legend(["keyish"]),
+    g.wrap);
+  g.render();
+}
+
+const HINT = "Click a link to see its evidence. Click a table to highlight its links.";
+function evidencePanel(defaultContent) {
+  const body = el("div", {});
+  const panel = el("div", { class: "panel evidence-panel", "aria-live": "polite" }, body);
+  const reset = () => body.replaceChildren(...(defaultContent ? defaultContent() : [el("p", { class: "empty" }, HINT)]));
+  reset();
+  return { panel, body, reset };
+}
+
+async function showEvidence(my, body, link) {
+  const [ft, fc] = link.from, [tt, tc] = link.to;
+  body.replaceChildren(el("p", { class: "empty" }, "Reading the evidence from the graph…"));
+  const res = await engine.query(Q.evidence, { table: ft, column: fc });
+  if (my !== token) return;
+  if (res.error) { body.replaceChildren(el("p", { class: "empty" }, "The engine said: " + res.error)); return; }
+  const types = Object.fromEntries(res.columns.map((c, i) => [c, res.columnTypes[i]]));
+  const f = (row, k) => fmtNum(row[k], types[k]);
+  const row = res.rows.find(r => r.to_table === tt && r.to_column === tc);
+  const items = [];
+  const dl = pairs => el("dl", { class: "evidence" }, pairs.flatMap(([k, v, cls, field]) => [el("dt", {}, k), el("dd", { class: cls || "", "data-field": field || "" }, v)]));
+  if (row) {
+    items.push(el("div", { class: "panel-head" },
+      el("h3", {}, `${ft}.${fc} → ${tt}.${tc}`),
+      el("span", { class: "meta" }, `read from the graph in ${fmtMs(res.ms)}`)));
+    if (link.kind === "missed") items.push(el("p", { class: "empty" }, "This is a real key in the answer key. The tool did not infer it, and filed it for review instead."));
+    items.push(dl([
+      ["Status", row.status, "", "status"],
+      ["Confidence", f(row, "confidence"), "", "confidence"],
+      ["Name score", f(row, "name_score"), "", "name_score"],
+      ["Containment", `${f(row, "containment")} (${Math.round(row.containment * 100)}% of values found)`, "", "containment"],
+      ["Distinct values checked", f(row, "distinct_checked"), "", "distinct_checked"],
+      ["Orphan rows", f(row, "orphans"), "", "orphans"],
+      ["Reason", row.reason, "reason", "reason"],
+      ["Row relationship", `(:${ft})-[:${row.graph_rel_type}]->(:${tt})`, "mono", "graph_rel_type"],
+    ]));
+  } else {
+    items.push(el("div", { class: "panel-head" },
+      el("h3", {}, `${ft}.${fc} → ${tt}.${tc}`),
+      el("span", { class: "meta" }, `read from the graph in ${fmtMs(res.ms)}`)));
+    items.push(el("p", { class: "empty" }, "This is a real key in the answer key. The graph has no inferred link for it."));
+    for (const r of res.rows) {
+      items.push(dl([
+        ["What the graph has", `${r.status} → ${r.to_table}.${r.to_column}`, "", "status"],
+        ["Best guess", r.to_table === tt && r.to_column === tc ? "right" : `wrong, the real target is ${tt}.${tc}`, "", "guess"],
+        ["Confidence", f(r, "confidence"), "", "confidence"],
+        ["Distinct values checked", f(r, "distinct_checked"), "", "distinct_checked"],
+        ["Reason", r.reason, "reason", "reason"],
+      ]));
+    }
+  }
+  body.replaceChildren(...items);
+}
+
+function interactiveSchema(my, { withMissed, defaultContent }) {
+  const ev = evidencePanel(defaultContent);
+  let selTable = null;
+  const g = schemaBlock({
+    mode: "keys", keyCols: keyColumns(), aria: "Schema graph with inferred links",
+    links: graphLinks({ withMissed }),
+    onLink: (link, node) => {
+      selTable = null;
+      for (const c of g.r.cards) c.classList.remove("sel", "dim");
+      setLinkState(g.r, o => o.g === node, "sel");
+      setLinkState(g.r, () => false, "dim");
+      showEvidence(my, ev.body, link);
+    },
+    onTable: (name, node) => {
+      selTable = selTable === name ? null : name;
+      const touches = o => o.link.from[0] === name || o.link.to[0] === name;
+      const near = new Set([name]);
+      for (const o of g.r.links) if (touches(o)) { near.add(o.link.from[0]); near.add(o.link.to[0]); }
+      for (const c of g.r.cards) {
+        c.classList.toggle("sel", selTable !== null && c === node);
+        c.classList.toggle("dim", selTable !== null && !near.has(c.dataset.table));
+      }
+      setLinkState(g.r, o => selTable !== null && !touches(o), "dim");
+      setLinkState(g.r, () => false, "sel");
+      if (selTable) {
+        const mine = g.r.links.filter(touches);
+        ev.body.replaceChildren(el("p", { class: "empty" },
+          `${name}: ${plural(mine.filter(o => o.link.kind === "inferred").length, "inferred link")}, `
+          + `${plural(mine.filter(o => o.link.kind === "candidate").length, "candidate")}`
+          + (withMissed ? `, ${plural(mine.filter(o => o.link.kind === "missed").length, "missed key")}` : "")
+          + ". Click a link for its evidence, or the table again to show all."));
+      } else ev.reset();
+    },
+  });
+  return { g, ev };
+}
+
+function step3(my) {
+  const inferred = S.links.filter(l => l.type === "INFERRED_REFERENCES");
+  const cands = S.links.filter(l => l.type === "CANDIDATE_REFERENCES");
+  const { g, ev } = interactiveSchema(my, { withMissed: false });
+  const replayBtn = el("button", { class: "btn small", type: "button" }, "Replay");
+  stageView.append(
+    caption(`${plural(inferred.length, "key")} inferred, ${plural(cands.length, "candidate")} left for review.`,
+      "Solid links are INFERRED_REFERENCES, labelled with their confidence. Dashed links are CANDIDATE_REFERENCES, too weak to trust.",
+      [["Inferred", fmtInt(inferred.length)], ["Candidates", fmtInt(cands.length)], ["Declared", fmtInt(declaredCount())]]),
+    el("div", { class: "toolbar" }, legend(["inferred", "candidate"]), replayBtn),
+    g.wrap, ev.panel);
+  const r = g.render();
+  // Inferred links first, strongest first, then the candidates.
+  const order = [...r.links].sort((a, b) => (a.link.kind === "candidate") - (b.link.kind === "candidate"));
+  let cancel = drawIn(order, 250);
+  replayBtn.addEventListener("click", () => { cancel(); cancel = drawIn(order, 250); });
+  cleanup = () => cancel();
+}
+
+function step4(my) {
+  const s = scoreAgainstKey();
+  const missedContent = () => [
+    el("div", { class: "panel-head" }, el("h3", {}, `Missed: ${plural(s.missed.length, "key")}`), el("span", { class: "meta" }, HINT)),
+    el("ul", { class: "missed-list" }, s.missed.map(m => {
+      const c = S.links.find(l => l.from_table === m[0] && l.from_col === m[1]);
+      return el("li", {},
+        el("span", { class: "k" }, `${m[0]}.${m[1]} → ${m[2]}.${m[3]}`), " ",
+        el("span", { class: "why" }, c
+          ? `Filed for review. Best guess ${c.to_table}.${c.to_col} (${c.to_table === m[2] && c.to_col === m[3] ? "right" : "wrong"}), confidence ${fmtNum(c.confidence, "FLOAT")}. Reason: ${(c.reason || "").split(";")[0]}.`
+          : "Not in the graph."));
+    }))];
+  const { g, ev } = interactiveSchema(my, { withMissed: true, defaultContent: s.missed.length ? missedContent : null });
+  const board = el("div", { class: "scoreboard" },
+    el("div", { class: "score good" }, el("div", { class: "n", "data-field": "recovered" }, fmtInt(s.recovered), el("small", {}, ` of ${fmtInt(s.expected)}`)), el("div", { class: "l" }, "real keys recovered")),
+    el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "false positives")),
+    el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "left for review")));
+  stageView.append(
+    caption(`Recovered ${fmtInt(s.recovered)} of ${fmtInt(s.expected)} keys, with ${plural(s.falsePositives.length, "false positive")}.`,
+      `The answer key, ${S.meta.answer_key_file}, holds the keys of the original schema. The page compares it with the links it read from the graph.`),
+    board,
+    legend(["inferred", "candidate", "missed"]),
+    g.wrap,
+    ev.panel);
+  g.render();
+}
+
+function pathTables(cypher) {
+  const m = /MATCH\s+([^\n]+)/.exec(cypher);
+  return m ? [...m[1].matchAll(/\(\w*:(\w+)\)/g)].map(x => x[1]) : [];
+}
+function sqlFromComments(text) {
+  const lines = text.split("\n");
+  const i = lines.findIndex(l => /SQL:\s*$/.test(l));
+  if (i < 0) return "";
+  const out = [];
+  for (const l of lines.slice(i + 1)) { if (!/^\/\/\s{2,}/.test(l)) break; out.push(l.replace(/^\/\/\s{3}/, "")); }
+  return out.join("\n");
+}
+
+async function step5(my) {
+  const q = query("04-customer-genres.cypher");
+  const path = pathTables(q.cypher);
+  const pairs = new Set(path.slice(1).map((t, i) => path[i] + ">" + t).concat(path.slice(1).map((t, i) => t + ">" + path[i])));
+  const onPath = l => pairs.has(l.from[0] + ">" + l.to[0]);
+  const links = graphLinks({ withCandidates: false }).map(l => ({ ...l, label: null }));
+  const relTypes = path.slice(1).map((t, i) => links.find(l => onPath(l) && [l.from[0], l.to[0]].sort().join() === [path[i], t].sort().join())).filter(Boolean).map(l => l.data.graph_rel_type);
+  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links, view: [40, 262, 1150, 318], height: "clamp(180px, 28vh, 290px)", aria: "The path from Customer to Genre" });
+  const results = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
+  const sql = sqlFromComments(q.text);
+  stageView.append(
+    caption(`${path.length} tables, one path.`,
+      `${path.join(" → ")}, along ${relTypes.join(", ")}. Every one of these keys was inferred, none declared.`),
+    g.wrap,
+    el("div", { class: "s5" },
+      el("div", {},
+        el("div", {}, el("p", { class: "codebox-title" }, `SQL (from the comment in ${q.file})`), el("pre", { class: "codebox" }, sql)),
+        el("div", {}, el("p", { class: "codebox-title" }, "Cypher: one path"), el("pre", { class: "codebox" }, q.cypher))),
+      el("div", {}, el("p", { class: "codebox-title" }, "Result, run in your browser"), results)));
+  const r = g.render();
+  const on = o => onPath(o.link);
+  setLinkState(r, on, "onpath");
+  setLinkState(r, o => !on(o), "dim");
+  for (const c of r.cards) { c.classList.toggle("onpath", path.includes(c.dataset.table)); c.classList.toggle("dim", !path.includes(c.dataset.table)); }
+  const res = await engine.query(q.cypher);
+  if (my !== token) return;
+  results.replaceChildren(res.error ? el("div", { class: "errbox" }, el("pre", {}, res.error)) : resultTable(res, { compact: true }),
+    el("p", { class: "result-meta", "data-field": "meta" }, `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}`));
+}
+
+async function step6(my) {
+  const q = query("05-delete-impact.cypher");
+  const idm = /CustomerId:\s*(\d+)/.exec(q.cypher);
+  const id = idm ? Number(idm[1]) : 5;
+  const graphBox = el("div", { class: "graph-wrap" }, el("p", { class: "result-meta" }, "Running the query…"));
+  const side = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
+  const head = el("div", {});
+  stageView.append(head, el("div", { class: "rowgraph" }, graphBox, side));
+  head.append(caption(`Before you delete customer ${id}`, "Reading its dependent rows from the graph…"));
+  const center = (await engine.rows(Q.customer, { id }))[0];
+  const deps = await engine.query(Q.dependents, { id });
+  const summary = await engine.query(q.cypher);
+  if (my !== token) return;
+  if (!center || deps.error) { graphBox.replaceChildren(el("p", { class: "result-meta" }, "Customer not found: " + (deps.error || id))); return; }
+  // Keep one row per node at its shortest hop.
+  const seen = new Set(), rows = [];
+  for (const r of deps.rows) if (!seen.has(r.id)) { seen.add(r.id); rows.push(r); }
+  const total = rows.length;
+  const name = [center.props.FirstName, center.props.LastName].filter(Boolean).join(" ");
+  head.replaceChildren(caption(`Customer ${id} has ${plural(total, "row")} that depend on it.`,
+    `${name ? name + ", " : ""}${center.props.City || ""}${center.props.Country ? ", " + center.props.Country : ""}. Delete it and these rows point at nothing. One pattern walks back along the inferred keys. Hover a row to see it.`,
+    summary.error ? null : summary.rows.map(r => [`Hop ${r.hops}: ${r.table}`, fmtInt(r.rows)])));
+  drawRowGraph(graphBox, center, rows, id);
+  side.replaceChildren(
+    el("p", { class: "codebox-title" }, q.file),
+    summary.error ? el("div", { class: "errbox" }, el("pre", {}, summary.error)) : resultTable(summary, { compact: true }),
+    el("p", { class: "result-meta", "data-field": "meta" }, `${plural(summary.rows.length, "row")} in ${fmtMs(summary.ms)}`),
+    el("pre", { class: "codebox", style: "margin-top: 10px" }, q.cypher));
+}
+
+function drawRowGraph(box, center, rows, id) {
+  const CAP = 60;
+  const W = 640, H = 600, cx = W / 2, cy = H / 2;
+  const R = { 1: 135, 2: 260, 3: 285 };
+  const byHop = {};
+  for (const r of rows) (byHop[r.hops] = byHop[r.hops] || []).push(r);
+  const shown = new Map([[center.id, { x: cx, y: cy }]]);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Customer ${id} and the rows that depend on it` });
+  const tip = el("div", { class: "tip", hidden: true });
+  const edges = el("g"), nodes = el("g");
+  for (const h of Object.keys(R)) if (byHop[h]) svg.append(el("circle", { class: "ring", cx, cy, r: R[h] }));
+  svg.append(edges, nodes);
+  let notes = [];
+  // Hop 1 spreads evenly; each later hop sits in its parent's slice of the circle.
+  const slices = new Map([[center.id, [-Math.PI / 2, 1.5 * Math.PI]]]);
+  for (const h of Object.keys(byHop).map(Number).sort()) {
+    const ring = byHop[h];
+    const visible = ring.filter(r => shown.has(r.parent)).slice(0, CAP);
+    if (visible.length < ring.length) notes.push(`showing ${fmtInt(visible.length)} of ${fmtInt(ring.length)} ${ring[0].label} rows`);
+    const byParent = new Map();
+    for (const r of visible) { if (!byParent.has(r.parent)) byParent.set(r.parent, []); byParent.get(r.parent).push(r); }
+    // Each parent's slice is split among its children in proportion to their own child counts (at least 1).
+    const weight = r => 1 + (byHop[h + 1] || []).filter(x => x.parent === r.id).length;
+    for (const [pid, kids] of byParent) {
+      const [a0, a1] = slices.get(pid) || [0, 2 * Math.PI];
+      const tot = kids.reduce((s, k) => s + (h === 1 ? weight(k) : 1), 0);
+      let a = a0;
+      for (const k of kids) {
+        const span = (a1 - a0) * (h === 1 ? weight(k) : 1) / tot;
+        const ang = a + span / 2;
+        slices.set(k.id, [a, a + span]);
+        a += span;
+        const p = { x: cx + R[Math.min(h, 3)] * Math.cos(ang), y: cy + R[Math.min(h, 3)] * Math.sin(ang), ang };
+        shown.set(k.id, p);
+        const pp = shown.get(pid);
+        edges.append(el("line", { class: "redge h" + h, x1: pp.x, y1: pp.y, x2: p.x, y2: p.y }));
+        nodes.append(rowNode(k, p, h));
+      }
+    }
+  }
+  const c = el("g", { class: "rnode center", tabindex: "0", role: "img", "aria-label": `Customer ${id}` },
+    el("circle", { cx, cy, r: 30 }),
+    el("text", { class: "rlabel center", x: cx, y: cy + 5, "text-anchor": "middle" }, "Customer " + id));
+  hookTip(c, "Customer", center.props, { x: cx, y: cy });
+  c.querySelector("text").setAttribute("y", cy + 50);
+  nodes.append(c);
+  box.replaceChildren(svg, tip);
+  if (notes.length) box.append(el("p", { class: "result-meta", style: "position:absolute;left:4px;bottom:0" }, notes.join("; ")));
+
+  function rowNode(r, p, h) {
+    const keyName = Object.keys(r.props).find(k => k === r.label + "Id") || Object.keys(r.props)[0];
+    const label = `${r.label} ${r.props[keyName]}`;
+    const g = el("g", { class: "rnode h" + h, tabindex: "0", role: "img", "aria-label": `${label}, hop ${h} via ${r.via}` },
+      el("circle", { cx: p.x, cy: p.y, r: h === 1 ? 15 : 8 }));
+    if (h === 1) {
+      const out = 30, tx = p.x + out * Math.cos(p.ang), ty = p.y + out * Math.sin(p.ang);
+      g.append(el("text", { class: "rlabel", x: tx, y: ty + 5, "text-anchor": Math.cos(p.ang) > 0.3 ? "start" : Math.cos(p.ang) < -0.3 ? "end" : "middle" }, label));
+    }
+    hookTip(g, label, r.props, p);
+    return g;
+  }
+  function hookTip(g, title, props, p) {
+    const show = () => {
+      const ents = Object.entries(props).slice(0, 12);
+      tip.replaceChildren(el("h4", {}, title), el("table", {}, ents.map(([k, v]) => el("tr", {}, el("td", {}, k), el("td", {}, showValue(v))))));
+      tip.hidden = false;
+      const rect = svg.getBoundingClientRect(), boxRect = box.getBoundingClientRect();
+      const sx = rect.width / W, sy = rect.height / H, s = Math.min(sx, sy);
+      const ox = rect.left - boxRect.left + (rect.width - W * s) / 2, oy = rect.top - boxRect.top + (rect.height - H * s) / 2;
+      let x = ox + p.x * s + 14, y = oy + p.y * s + 14;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      if (x + tw > box.clientWidth) x = ox + p.x * s - tw - 14;
+      if (y + th > box.clientHeight) y = Math.max(0, box.clientHeight - th);
+      tip.style.left = Math.max(0, x) + "px"; tip.style.top = y + "px";
+    };
+    const hide = () => { tip.hidden = true; };
+    g.addEventListener("mouseenter", show); g.addEventListener("mouseleave", hide);
+    g.addEventListener("focus", show); g.addEventListener("blur", hide);
+  }
+}
+
+function step7(my) {
+  const presets = [
+    ...S.queries.queries.map(q => ({ name: q.file.replace(/^queries\//, "").replace(/\.cypher$/, ""), title: (q.text.split("\n")[0] || "").replace(/^\/\/\s*/, ""), cypher: q.cypher })),
+    ...S.queries.extra.map(x => ({ name: x.title, title: `From ${x.file}`, cypher: x.cypher })),
+  ];
+  if (consoleState.text === null) { consoleState.text = presets[0].cypher; consoleState.preset = presets[0].name; }
+  const ta = el("textarea", { class: "editor", spellcheck: "false", "aria-label": "Cypher query", rows: 8 });
+  ta.value = consoleState.text;
+  const runBtn = el("button", { class: "btn primary", type: "button" }, "Run");
+  const resetBtn = el("button", { class: "btn", type: "button" }, "Reset graph");
+  const meta = el("span", { class: "note", "data-field": "meta", "aria-live": "polite" }, "");
+  const out = el("div", { class: "console-out" });
+  const presetBtns = presets.map(p => el("button", { class: "btn small", type: "button", title: p.title, "aria-pressed": String(p.name === consoleState.preset) }, p.name));
+  presetBtns.forEach((b, i) => b.addEventListener("click", () => {
+    ta.value = presets[i].cypher; consoleState.text = ta.value; consoleState.preset = presets[i].name;
+    presetBtns.forEach((x, j) => x.setAttribute("aria-pressed", String(i === j)));
+    run();
+  }));
+  ta.addEventListener("input", () => { consoleState.text = ta.value; });
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+  runBtn.addEventListener("click", () => run());
+  resetBtn.addEventListener("click", async () => {
+    resetBtn.disabled = runBtn.disabled = true;
+    meta.textContent = "Reloading the graph…";
+    try {
+      const g = await loadGraph();
+      Object.assign(S, g);
+      meta.textContent = `Graph reloaded: ${fmtInt(S.facts.nodes)} nodes, ${fmtInt(S.facts.rels)} relationships.`;
+    } catch (e) { window.demoFatal("The Relate engine did not restart (" + e.message + ")."); }
+    resetBtn.disabled = runBtn.disabled = false;
+  });
+
+  async function run() {
+    const text = ta.value;
+    const cypher = cleanCypher(text);
+    if (!cypher) { meta.textContent = "Type a Cypher statement first."; return; }
+    runBtn.disabled = true;
+    meta.textContent = "Running…";
+    let res;
+    try { res = await engine.query(cypher); }
+    catch (e) { res = { error: "The engine stopped: " + e.message + ". Press Reset graph to start it again.", rows: [], columns: [], ms: 0 }; }
+    runBtn.disabled = false;
+    if (my !== token) return;
+    consoleState.result = res;
+    renderResult(res);
+  }
+  function renderResult(res) {
+    if (res.error) {
+      out.replaceChildren(el("div", { class: "errbox", role: "alert" }, el("p", {}, "The engine returned an error:"), el("pre", { "data-field": "error" }, res.error)));
+      meta.textContent = `Error after ${fmtMs(res.ms)}`;
+      return;
+    }
+    const st = res.stats || {};
+    const writes = [["nodes_created", "node", "created"], ["nodes_deleted", "node", "deleted"], ["relationships_created", "relationship", "created"],
+      ["relationships_deleted", "relationship", "deleted"], ["properties_set", "property", "set", "properties"]]
+      .filter(([k]) => st[k]).map(([k, one, verb, many]) => `${plural(st[k], one, many)} ${verb}`);
+    out.replaceChildren(res.columns.length ? el("div", { class: "console-results table-wrap" }, resultTable(res).firstChild) : el("p", { class: "result-meta" }, "No rows returned."));
+    meta.textContent = `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}` + (res.rows.length > 500 ? ", first 500 shown" : "") + (writes.length ? ` · ${writes.join(", ")}` : "");
+  }
+
+  stageView.append(
+    caption("Ask the graph yourself", "This is your own copy of the graph, in this tab. Writes are allowed. Reset graph reloads it."),
+    el("div", { class: "presets", role: "group", "aria-label": "Example queries" }, presetBtns),
+    ta,
+    el("div", { class: "runbar" }, runBtn, resetBtn, el("span", { class: "note" }, "Ctrl+Enter or Cmd+Enter runs"), meta),
+    out,
+    el("div", { class: "panel mcp" },
+      el("h3", {}, "An agent gets the same graph"),
+      el("p", {}, "Claude Code, or any MCP client, can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
+      el("pre", {}, S.meta.mcp_json.trim())));
+  if (consoleState.result) renderResult(consoleState.result); else run();
+}
+
+start();

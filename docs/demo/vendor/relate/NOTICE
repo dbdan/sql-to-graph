@@ -1,0 +1,5 @@
+Relate WebAssembly engine, from the npm package @relate/relate-wasm 1.5.0
+(https://github.com/relatedb/relate). Licensed under the Apache License,
+Version 2.0; see LICENSE in this folder. The package ships no NOTICE file;
+these files are copied from it unchanged: relate.js, relate_bg.wasm,
+snippets/relate-wasm-a53e75858bb6d8c3/js/opfs.js.
