@@ -85,11 +85,13 @@ async function start() {
 
 // ---------- Shared pieces ----------
 
-function caption(title, text, facts) {
+function caption(title, text, facts, extra) {
   return el("div", { class: "caption" },
     el("h2", {}, title),
     text ? el("p", {}, text) : null,
-    facts ? el("div", { class: "facts" }, facts.map(([k, v]) => el("span", {}, k + " ", el("b", {}, v)))) : null);
+    facts || extra ? el("div", { class: "facts-row" },
+      facts ? el("div", { class: "facts" }, facts.map(([k, v]) => el("span", {}, k + " ", el("b", {}, v)))) : null,
+      extra || null) : null);
 }
 
 const declaredCount = () => S.links.filter(l => l.type === "REFERENCES").length;
@@ -141,6 +143,23 @@ function scoreAgainstKey() {
   };
 }
 
+// Light syntax tint for the read-only code panels. Text content is unchanged.
+const KW = new Set(("MATCH OPTIONAL WHERE RETURN WITH ORDER BY LIMIT SKIP AS DESC ASC DISTINCT CALL YIELD UNWIND CASE WHEN THEN ELSE END IN AND OR NOT "
+  + "SELECT FROM JOIN ON GROUP").split(" "));
+function tint(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(/(\/\/[^\n]*)|('[^'\n]*'|"[^"\n]*")|(:[A-Za-z_]\w*)|\b([A-Z]{2,})\b/g)) {
+    const [tok, com, str, label, word] = m;
+    const cls = com ? "t-com" : str ? "t-str" : label ? "t-type" : KW.has(word) ? "t-kw" : null;
+    if (!cls) continue;
+    out.push(text.slice(last, m.index), el("span", { class: cls }, tok));
+    last = m.index + tok.length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
 function legend(items) {
   const parts = {
     inferred: [el("span", { class: "sw inf" }), "inferred (confidence)"],
@@ -179,6 +198,8 @@ function showStep(n) {
   const my = ++token;
   stageView.replaceChildren();
   stageView.dataset.step = n;
+  const title = document.querySelector(`#steps .step[data-step="${n}"] .title`);
+  stageView.append(el("p", { class: "eyebrow" }, `Step ${n} of ${Object.keys(STEPS).length}` + (title ? ` · ${title.textContent}` : "")));
   STEPS[n](my);
 }
 
@@ -202,8 +223,8 @@ function step2() {
     caption(`${fmtInt(cols.length)} columns. ${plural(keyish.length, "looks", "look")} like a key, but nothing says so.`,
       `Highlighted: columns that are not their table's primary key, with names that end like a key (Id, _no, _ref, _code). `
       + (named.length ? `Legacy names such as ${named.slice(0, 3).join(", ")} give only a hint.` : ""),
-      [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]]),
-    legend(["keyish"]),
+      [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]],
+      legend(["keyish"])),
     g.wrap);
   g.render();
 }
@@ -306,8 +327,8 @@ function step3(my) {
   stageView.append(
     caption(`${plural(inferred.length, "key")} inferred, ${plural(cands.length, "candidate")} left for review.`,
       "Solid links are INFERRED_REFERENCES, labelled with their confidence. Dashed links are CANDIDATE_REFERENCES, too weak to trust.",
-      [["Inferred", fmtInt(inferred.length)], ["Candidates", fmtInt(cands.length)], ["Declared", fmtInt(declaredCount())]]),
-    el("div", { class: "toolbar" }, legend(["inferred", "candidate"]), replayBtn),
+      [["Inferred", fmtInt(inferred.length)], ["Candidates", fmtInt(cands.length)], ["Declared", fmtInt(declaredCount())]],
+      el("div", { class: "toolbar" }, legend(["inferred", "candidate"]), replayBtn)),
     g.wrap, ev.panel);
   const r = g.render();
   // Inferred links first, strongest first, then the candidates.
@@ -333,12 +354,12 @@ function step4(my) {
   const board = el("div", { class: "scoreboard" },
     el("div", { class: "score good" }, el("div", { class: "n", "data-field": "recovered" }, fmtInt(s.recovered), el("small", {}, ` of ${fmtInt(s.expected)}`)), el("div", { class: "l" }, "real keys recovered")),
     el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "false positives")),
-    el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "left for review")));
+    el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "left for review")),
+    legend(["inferred", "candidate", "missed"]));
   stageView.append(
     caption(`Recovered ${fmtInt(s.recovered)} of ${fmtInt(s.expected)} keys, with ${plural(s.falsePositives.length, "false positive")}.`,
       `The answer key, ${S.meta.answer_key_file}, holds the keys of the original schema. The page compares it with the links it read from the graph.`),
     board,
-    legend(["inferred", "candidate", "missed"]),
     g.wrap,
     ev.panel);
   g.render();
@@ -364,7 +385,7 @@ async function step5(my) {
   const onPath = l => pairs.has(l.from[0] + ">" + l.to[0]);
   const links = graphLinks({ withCandidates: false }).map(l => ({ ...l, label: null }));
   const relTypes = path.slice(1).map((t, i) => links.find(l => onPath(l) && [l.from[0], l.to[0]].sort().join() === [path[i], t].sort().join())).filter(Boolean).map(l => l.data.graph_rel_type);
-  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links, view: [40, 262, 1150, 318], height: "clamp(180px, 28vh, 290px)", aria: "The path from Customer to Genre" });
+  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links, view: [46, 227, 1184, 283], height: "clamp(180px, 28vh, 290px)", aria: "The path from Customer to Genre" });
   const results = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
   const sql = sqlFromComments(q.text);
   stageView.append(
@@ -373,8 +394,8 @@ async function step5(my) {
     g.wrap,
     el("div", { class: "s5" },
       el("div", {},
-        el("div", {}, el("p", { class: "codebox-title" }, `SQL (from the comment in ${q.file})`), el("pre", { class: "codebox" }, sql)),
-        el("div", {}, el("p", { class: "codebox-title" }, "Cypher: one path"), el("pre", { class: "codebox" }, q.cypher))),
+        el("div", {}, el("p", { class: "codebox-title" }, `SQL (from the comment in ${q.file})`), el("pre", { class: "codebox" }, tint(sql))),
+        el("div", {}, el("p", { class: "codebox-title" }, "Cypher: one path"), el("pre", { class: "codebox" }, tint(q.cypher)))),
       el("div", {}, el("p", { class: "codebox-title" }, "Result, run in your browser"), results)));
   const r = g.render();
   const on = o => onPath(o.link);
@@ -414,7 +435,7 @@ async function step6(my) {
     el("p", { class: "codebox-title" }, q.file),
     summary.error ? el("div", { class: "errbox" }, el("pre", {}, summary.error)) : resultTable(summary, { compact: true }),
     el("p", { class: "result-meta", "data-field": "meta" }, `${plural(summary.rows.length, "row")} in ${fmtMs(summary.ms)}`),
-    el("pre", { class: "codebox", style: "margin-top: 10px" }, q.cypher));
+    el("pre", { class: "codebox", style: "margin-top: 12px" }, tint(q.cypher)));
 }
 
 function drawRowGraph(box, center, rows, id) {
@@ -567,7 +588,7 @@ function step7(my) {
     el("div", { class: "panel mcp" },
       el("h3", {}, "An agent gets the same graph"),
       el("p", {}, "Claude Code, or any MCP client, can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
-      el("pre", {}, S.meta.mcp_json.trim())));
+      el("pre", {}, tint(S.meta.mcp_json.trim()))));
   if (consoleState.result) renderResult(consoleState.result); else run();
 }
 
