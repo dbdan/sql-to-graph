@@ -1,5 +1,5 @@
 // Which genres does each country's spending go to?
-// Five joins in SQL:
+// Four joins across five tables in SQL:
 //   SELECT c.Country, g.Name, sum(il.UnitPrice * il.Quantity)
 //   FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId
 //   JOIN InvoiceLine il ON il.InvoiceId = i.InvoiceId JOIN Track t ON t.TrackId = il.TrackId

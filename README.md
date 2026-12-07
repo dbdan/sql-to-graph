@@ -11,7 +11,7 @@ Many teams inherit a database nobody documented. The tables hold years of data, 
 - **The schema layer** holds tables, columns and keys. It includes every foreign key the schema declares, plus the ones it **infers** from column names and values. Each inferred key carries its evidence: a confidence score, how well the name matches, the share of values found in the target key, and the number of orphan rows.
 - **The data layer** holds one node per row and one relationship per foreign key value. Join tables become a single relationship.
 
-The relationships that matter are the foreign keys, declared or not, and the row-to-row links they imply. Once those are in the graph, a five-join SQL question becomes one path, and "what depends on this row" becomes one pattern.
+The relationships that matter are the foreign keys, declared or not, and the row-to-row links they imply. Once those are in the graph, a SQL question that joins five tables becomes one path, and "what depends on this row" becomes one pattern.
 
 **Who it is for:** developers and DBAs who inherit a legacy database, and the coding agents they point at it.
 
@@ -27,6 +27,22 @@ The relationships that matter are the foreign keys, declared or not, and the row
 | Left for a person to review | 3 candidates, including the 2 missed keys |
 
 The two misses are `Customer.SupportRepId` and `Employee.ReportsTo`. Each holds only 3 distinct values and has no name that points at `Employee`. Small sets of integers fit almost any key, so the tool doesn't guess. It files them under `CANDIDATE_REFERENCES` with low confidence and says why. For `ReportsTo`, its best guess is the right one.
+
+## See it in your browser
+
+**[Open the visual demo](https://dbdan.github.io/sql-to-graph/)**. There is nothing to install.
+
+The page walks through the pipeline in seven steps. Eleven unconnected tables appear first. The inferred keys then draw in one at a time, and you can click any of them to see its evidence. The last step is a Cypher box where you can ask the graph your own questions.
+
+The page runs Relate itself, compiled to WebAssembly. It loads an export of `stores/chinook-legacy.rl` into an in-memory store in your browser tab, and every number on screen comes from a live Cypher query. There is no server and no API key.
+
+To run the page from a clone:
+
+```bash
+python -m http.server --directory docs 8000     # then open http://localhost:8000
+```
+
+If you rebuild the store or change a query, refresh the page's data with `python -m sql_to_graph.export_web stores/chinook-legacy.rl docs/demo/graph.json`. A test fails if the two drift apart.
 
 ## How it uses Relate
 
@@ -45,7 +61,7 @@ The two misses are `Customer.SupportRepId` and `Employee.ReportsTo`. Each holds 
 (:Playlist)-[:PLAYLIST_TRACK]->(:Track)              join tables collapse into one relationship
 ```
 
-- **Relate features used:** the embedded engine through the `relate-db` Python package; uniqueness and node key constraints, created before any data is loaded; `MERGE` on keys, so a second run changes nothing; batched `UNWIND` writes; read-only opens for querying; and a read-only MCP server (`.mcp.json`) so a coding agent can query the store.
+- **Relate features used:** the embedded engine through the `relate-db` Python package; uniqueness and node key constraints, created before any data is loaded; `MERGE` on keys, so a second run changes nothing; batched `UNWIND` writes; read-only opens for querying; and a read-only MCP server (`.mcp.json`) so a coding agent can query the store; and the WebAssembly build, which runs the same graph in the [browser demo](https://dbdan.github.io/sql-to-graph/).
 
 ## Setup and run
 
@@ -98,7 +114,7 @@ relate --database stores/chinook-legacy.rl --read-only \
 | `queries/01-schema-map.cypher` | How do the tables connect, and was each link declared or inferred? |
 | `queries/02-inferred-keys-with-evidence.cypher` | Which keys were inferred, and what is the evidence for each? |
 | `queries/03-needs-review.cypher` | What should a person check before trusting the graph? |
-| `queries/04-customer-genres.cypher` | Which genres does each country spend on? This takes five joins in SQL and one path here. It gives the same answer on the legacy copy, where no key was ever declared. |
+| `queries/04-customer-genres.cypher` | Which genres does each country spend on? This takes four joins across five tables in SQL and one path here. It gives the same answer on the legacy copy, where no key was ever declared. |
 | `queries/05-delete-impact.cypher` | Before deleting a customer, which rows depend on it, at each hop? |
 
 Run any of them with `python -m sql_to_graph.query STORE FILE`.

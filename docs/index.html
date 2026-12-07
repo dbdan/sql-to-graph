@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sql-to-graph: a legacy database, its missing keys, and a Relate graph in your browser</title>
+<meta name="description" content="A guided demo of sql-to-graph. It turns a SQLite database into a Relate graph and infers the foreign keys the schema never declared. The graph runs in your browser.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="demo/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>sql-to-graph</h1>
+    <p class="pitch">Turn a SQLite database into a Relate graph, and recover the relationships its schema never declared.</p>
+  </div>
+  <div class="top-right">
+    <p class="chip" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="status-text">Loading the graph into Relate…</span></p>
+    <a class="repo" href="https://github.com/dbdan/sql-to-graph">GitHub repo</a>
+  </div>
+</header>
+
+<main class="panes">
+  <nav class="steps-pane" aria-label="Demo steps">
+    <ol class="steps" id="steps">
+      <li class="step" data-step="1">
+        <button class="step-head" type="button" aria-controls="step-body-1"><span class="num">1</span><span class="title">The inherited database</span></button>
+        <div class="step-body" id="step-body-1">
+          <pre class="cmd"><code>sqlite3 data/chinook-legacy.sqlite ".schema Invoice"</code></pre>
+          <p>You inherit a SQLite database. Its schema declares no foreign keys, so nothing says how the tables connect.</p>
+        </div>
+      </li>
+      <li class="step" data-step="2">
+        <button class="step-head" type="button" aria-controls="step-body-2"><span class="num">2</span><span class="title">Read the catalog</span></button>
+        <div class="step-body" id="step-body-2">
+          <pre class="cmd"><code>sql-to-graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl</code></pre>
+          <p>The importer reads every table, column and row into one Relate file. Some columns look like keys, but nothing says so.</p>
+        </div>
+      </li>
+      <li class="step" data-step="3">
+        <button class="step-head" type="button" aria-controls="step-body-3"><span class="num">3</span><span class="title">Infer the undeclared keys</span></button>
+        <div class="step-body" id="step-body-3">
+          <pre class="cmd"><code>sql-to-graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl --infer</code></pre>
+          <p>It compares column names and values. Strong matches become INFERRED_REFERENCES, weak ones become CANDIDATE_REFERENCES. Click a link to see its evidence.</p>
+        </div>
+      </li>
+      <li class="step" data-step="4">
+        <button class="step-head" type="button" aria-controls="step-body-4"><span class="num">4</span><span class="title">Check it against the answer key</span></button>
+        <div class="step-body" id="step-body-4">
+          <pre class="cmd"><code>sql-to-graph data/chinook-legacy.sqlite --out stores/chinook-legacy.rl --infer --answer-key data/chinook-legacy.answer-key.json</code></pre>
+          <p>The original Chinook schema is the answer key. This page compares it with the inferred links it just read from the graph.</p>
+        </div>
+      </li>
+      <li class="step" data-step="5">
+        <button class="step-head" type="button" aria-controls="step-body-5"><span class="num">5</span><span class="title">Five tables, one path</span></button>
+        <div class="step-body" id="step-body-5">
+          <pre class="cmd"><code>python -m sql_to_graph.query stores/chinook-legacy.rl queries/04-customer-genres.cypher</code></pre>
+          <p>Which genres does each country spend on? SQL needs four joins across five tables. The graph needs one path, and no key was ever declared.</p>
+        </div>
+      </li>
+      <li class="step" data-step="6">
+        <button class="step-head" type="button" aria-controls="step-body-6"><span class="num">6</span><span class="title">What breaks if I delete this row?</span></button>
+        <div class="step-body" id="step-body-6">
+          <pre class="cmd"><code>python -m sql_to_graph.query stores/chinook-legacy.rl queries/05-delete-impact.cypher</code></pre>
+          <p>Before you delete a customer, find every row that depends on it. One pattern follows the inferred keys, hop by hop.</p>
+        </div>
+      </li>
+      <li class="step" data-step="7">
+        <button class="step-head" type="button" aria-controls="step-body-7"><span class="num">7</span><span class="title">Ask the graph yourself</span></button>
+        <div class="step-body" id="step-body-7">
+          <pre class="cmd"><code>relate --database stores/chinook-legacy.rl --read-only "MATCH (t:SqlTable) RETURN t.name"</code></pre>
+          <p>Run any Cypher against the same graph, here in the page. The CLI above does the same against the committed store.</p>
+        </div>
+      </li>
+    </ol>
+    <div class="step-nav">
+      <button type="button" id="prev" class="btn">Back</button>
+      <span class="hint" aria-hidden="true">Arrow keys move between steps</span>
+      <button type="button" id="next" class="btn primary">Next</button>
+    </div>
+  </nav>
+
+  <section class="stage" id="stage" aria-live="polite" aria-label="Visual for the active step">
+    <div class="stage-loading" id="stage-loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Loading the graph into Relate…</p>
+    </div>
+    <div class="stage-fatal" id="stage-fatal" hidden>
+      <h2>The graph could not start here</h2>
+      <p id="fatal-reason">This page runs the Relate engine in a Web Worker with WebAssembly. Browsers only allow that when the page is served over http.</p>
+      <p>From the repo folder, run:</p>
+      <pre class="cmd"><code>python -m http.server --directory docs 8000</code></pre>
+      <p>Then open <a href="http://localhost:8000">http://localhost:8000</a> in a current version of Chrome, Edge, Firefox or Safari.</p>
+    </div>
+    <div class="stage-view" id="stage-view" hidden></div>
+  </section>
+</main>
+
+<script src="demo/nav.js"></script>
+<script nomodule>window.demoFatal("This browser does not support JavaScript modules.");</script>
+<script>
+  if (location.protocol === "file:") {
+    window.demoFatal("This page was opened from a file. Browsers do not run module workers or WebAssembly from file:// pages.");
+  } else if ("noModule" in HTMLScriptElement.prototype) {
+    var s = document.createElement("script");
+    s.type = "module";
+    s.src = "demo/app.js";
+    s.onerror = function () { window.demoFatal("The page script could not load."); };
+    document.body.appendChild(s);
+  }
+</script>
+</body>
+</html>
