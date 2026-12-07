@@ -88,6 +88,7 @@ def load(
     sink.write("CREATE CONSTRAINT sql_db_name IF NOT EXISTS FOR (n:SqlDatabase) REQUIRE n.name IS UNIQUE")
     sink.write("CREATE CONSTRAINT sql_table_key IF NOT EXISTS FOR (n:SqlTable) REQUIRE n.key IS UNIQUE")
     sink.write("CREATE CONSTRAINT sql_column_key IF NOT EXISTS FOR (n:SqlColumn) REQUIRE n.key IS UNIQUE")
+    sink.write("CREATE INDEX sql_column_table IF NOT EXISTS FOR (n:SqlColumn) ON (n.table)")
     for t in catalog.tables.values():
         if t.name in joins or schema_only:
             continue
