@@ -80,6 +80,13 @@
           <p>Try your own Cypher against the graph in this page. The command above runs the same thing against the committed store.</p>
         </div>
       </li>
+      <li class="step" data-step="8">
+        <button class="step-head" type="button" aria-controls="step-body-8"><span class="num">8</span><span class="title">What to take away</span></button>
+        <div class="step-body" id="step-body-8">
+          <pre class="cmd"><code><span class="t-bin">git</span> clone https://github.com/dbdan/sql-to-graph</code></pre>
+          <p>That's the demo. Here's why I used a Relate graph for it, and what sets it apart. The repo has the importer, the store and the queries.</p>
+        </div>
+      </li>
     </ol>
     <div class="step-nav">
       <button type="button" id="prev" class="btn">Back</button>
@@ -104,43 +111,82 @@
       <div class="ways">
         <article class="way">
           <h3>Embedded in your code (Python)</h3>
-          <p class="used"><span class="badge">Used in this project</span> <span class="where">importer and query runner</span></p>
-          <p class="say">The engine runs in your own process. Open a store file and query it with Cypher. <a class="docs" href="https://relatedb.ai/docs/get-started/python/" target="_blank" rel="noopener">Docs<span class="sr-only">: Python, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">importer and query runner</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/python/" target="_blank" rel="noopener">Docs<span class="sr-only">: Python, opens in a new tab</span></a></div>
+          <p class="say">The engine runs in your own process. Open a store file and query it with Cypher.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">pip</span> install relate-db</span><span class="ln"><span class="t-kw">import</span> relate</span><span class="ln">db = relate.Database(<span class="t-str">"stores/chinook-legacy.rl"</span>, read_only=<span class="t-kw">True</span>)</span><span class="ln">db.execute(<span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span>)</span></pre>
         </article>
         <article class="way">
           <h3>Command line</h3>
-          <p class="used"><span class="badge">Used in this project</span> <span class="where">inspecting the committed store</span></p>
-          <p class="say">Install the relate binary on macOS, Linux or Windows, then run Cypher on a store file from your shell. <a class="docs" href="https://relatedb.ai/docs/get-started/install/" target="_blank" rel="noopener">Docs<span class="sr-only">: command line, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">inspecting the committed store</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/install/" target="_blank" rel="noopener">Docs<span class="sr-only">: command line, opens in a new tab</span></a></div>
+          <p class="say">Install the relate binary on macOS, Linux or Windows, then run Cypher on a store file from your shell.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">curl</span> <span class="t-flag">-sSfL</span> https://relatedb.ai/install.sh | <span class="t-bin">bash</span></span><span class="ln"><span class="t-dim">PS&gt; </span><span class="t-bin">irm</span> https://relatedb.ai/install.ps1 | <span class="t-bin">iex</span></span><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span> <span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span></span></pre>
         </article>
         <article class="way">
           <h3>An agent, over MCP</h3>
-          <p class="used"><span class="badge">Used in this project</span> <span class="where">Claude Code, via .mcp.json</span></p>
-          <p class="say">Claude Code or any other MCP client can query the committed store read-only. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: MCP, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">Claude Code, via .mcp.json</span></p><a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: MCP, opens in a new tab</span></a></div>
+          <p class="say">Claude Code or any other MCP client can query the committed store read-only.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> serve <span class="t-flag">--mcp</span> stdio <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span></span></pre>
           <details class="mcp-json" id="mcp-json" hidden><summary>The repo's .mcp.json starts Relate's MCP server</summary><pre class="code"></pre></details>
         </article>
         <article class="way">
           <h3>In the browser, WebAssembly</h3>
-          <p class="used"><span class="badge">Used in this project</span> <span class="where">this page</span></p>
-          <p class="say">The same engine, compiled to WebAssembly, runs in a browser tab with no server behind it. <a class="docs" href="https://relatedb.ai/docs/get-started/browser/" target="_blank" rel="noopener">Docs<span class="sr-only">: WebAssembly, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">this page</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/browser/" target="_blank" rel="noopener">Docs<span class="sr-only">: WebAssembly, opens in a new tab</span></a></div>
+          <p class="say">The same engine, compiled to WebAssembly, runs in a browser tab with no server behind it.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">npm</span> install @relate/relate-wasm</span><span class="ln"><span class="t-kw">import</span> init, { RelateDb } <span class="t-kw">from</span> <span class="t-str">".../relate.js"</span>;</span><span class="ln"><span class="t-kw">await</span> init();</span><span class="ln"><span class="t-kw">const</span> db = <span class="t-kw">new</span> RelateDb();</span></pre>
         </article>
         <article class="way">
           <h3>As a server: Bolt and HTTP</h3>
-          <p class="used not">Not used here</p>
-          <p class="say">Neo4j drivers connect over Bolt, and the HTTP surface follows the shape of Neo4j's Query API v2. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: server, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used not">Not used here</p><a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: server, opens in a new tab</span></a></div>
+          <p class="say">Neo4j drivers connect over Bolt, and the HTTP surface follows the shape of Neo4j's Query API v2.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> serve <span class="t-flag">--bolt</span> 7687 <span class="t-flag">--http</span> 7474</span></pre>
         </article>
         <article class="way langs">
           <h3>Other languages</h3>
-          <p class="used not">Not used here</p>
-          <p class="say">Relate also embeds in Node.js, Rust, Java, .NET, Go, Swift and C. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: other languages, opens in a new tab</span></a></p>
+          <div class="way-meta"><p class="used not">Not used here</p><a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: other languages, opens in a new tab</span></a></div>
+          <p class="say">Relate also embeds in Node.js, Rust, Java, .NET, Go, Swift and C.</p>
           <pre class="code"><span class="ln"><span class="lbl t-com">Node.js</span><span><span class="t-bin">npm</span> install @relate/relate</span></span><span class="ln"><span class="lbl t-com">Rust</span><span><span class="t-bin">cargo</span> add relate</span></span><span class="ln"><span class="lbl t-com">Java</span><span>ai.relatedb:relate</span></span><span class="ln"><span class="lbl t-com">.NET</span><span>Relate.Net</span></span><span class="ln"><span class="lbl t-com">Go</span><span>github.com/relatedb/relate/clients/go</span></span></pre>
         </article>
       </div>
       <p class="fineprint">Relate and Neo4j are trademarks of Neo4j, Inc. This project is an independent hackathon entry and is not affiliated with or endorsed by Neo4j.</p>
+    </div>
+    <div class="stage-takeaway" id="stage-takeaway" hidden>
+      <div class="caption">
+        <p class="eyebrow">Step 8 · Takeaways</p>
+        <h2>Keys nobody declared, found and kept in a graph you can query.</h2>
+        <p>I built sql-to-graph for databases like this one: years of data, and a schema that doesn't say how the tables connect.</p>
+      </div>
+      <section class="tk-stats" aria-labelledby="tk-stats-title">
+        <div class="tk-label"><h3 id="tk-stats-title">From this session</h3><p class="tk-note" id="tk-note">These fill in from Relate once it is running in this tab.</p></div>
+        <dl class="tk-strip">
+          <div class="tk-stat"><dt>Real keys recovered</dt><dd><span data-stat="recovered">–</span><small> of <span data-stat="expected">–</span></small></dd></div>
+          <div class="tk-stat"><dt>False positives</dt><dd><span data-stat="false_positives">–</span></dd></div>
+          <div class="tk-stat"><dt>Left for review</dt><dd><span data-stat="review">–</span></dd></div>
+          <div class="tk-stat"><dt>Nodes, with <span data-stat="rels">–</span> relationships</dt><dd><span data-stat="nodes">–</span></dd></div>
+          <div class="tk-stat"><dt>To load the graph in this tab</dt><dd><span data-stat="load">–</span></dd></div>
+        </dl>
+      </section>
+      <section class="tk-group" aria-labelledby="tk-why">
+        <h3 class="tk-label" id="tk-why">Why a Relate graph fits</h3>
+        <div class="tk-points">
+          <article class="tk-point"><h4>The keys become data you can query</h4><p>Each inferred key is a relationship with its confidence, containment, orphan count and reason on it. You or an agent can ask the graph why a link is there.</p></article>
+          <article class="tk-point"><h4>Questions follow paths</h4><p>"What depends on this customer?" is one pattern. "How do I join Customer to Genre?" is a shortest path over JOINS_TO. In SQL you'd need a chain of joins, and you'd have to know the keys first.</p></article>
+          <article class="tk-point"><h4>One file, no server</h4><p>The store is a single .rl file. The same engine opens it from Python, from the command line and behind an MCP server, and runs the same graph in this tab as WebAssembly.</p></article>
+        </div>
+      </section>
+      <section class="tk-group" aria-labelledby="tk-diff">
+        <h3 class="tk-label" id="tk-diff">What makes this demo different</h3>
+        <div class="tk-points four">
+          <article class="tk-point"><h4>It finds keys nobody declared</h4><p>It compares column names and values, and keeps the evidence for each key in the graph: the name score, the share of values found, the orphans.</p></article>
+          <article class="tk-point"><h4>It's scored against an answer key</h4><p><span data-stat="recovered">9</span> of <span data-stat="expected">11</span> real keys recovered, <span data-stat="false_positives">0</span> false positives, <span data-stat="review">3</span> left for a person to review. It doesn't guess on the <span data-stat="missed">2</span> it missed. They go on the review list with a low score and the reason.</p></article>
+          <article class="tk-point"><h4>Everything here is live</h4><p>Relate runs in this tab, loaded from an export of the committed store. The counts and scores on these pages come from Cypher queries against it, and step 7 lets you write your own.</p></article>
+          <article class="tk-point"><h4>An agent can use it</h4><p>The join-path finder returns SQL that runs on the old database, and .mcp.json serves the committed store to an agent over MCP, read-only.</p></article>
+        </div>
+      </section>
+      <div class="tk-actions">
+        <button type="button" class="btn primary" id="tk-ask">Ask the graph yourself</button>
+        <a class="btn ext" href="https://github.com/dbdan/sql-to-graph" target="_blank" rel="noopener">View the code on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
+        <a class="btn ext" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Relate docs<span class="sr-only"> (opens in a new tab)</span></a>
+      </div>
     </div>
     <div class="stage-loading" id="stage-loading" hidden>
       <div class="spinner" aria-hidden="true"></div>

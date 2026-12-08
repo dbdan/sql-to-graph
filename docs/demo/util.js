@@ -74,10 +74,31 @@ export function resultTable(res, { maxRows = 500, compact = false } = {}) {
   const types = res.columnTypes || [];
   const rows = res.rows.slice(0, maxRows);
   const numeric = cols.map(c => rows.length > 0 && rows.every(r => r[c] === null || typeof r[c] === "number"));
-  // Break header names after underscores, so a narrow number column can wrap its name.
-  const head = c => c.split(/(?<=_)/).flatMap((part, i) => (i ? [el("wbr"), part] : [part]));
+  // Header names stay on one line (style.css); a wide result scrolls sideways instead.
+  const head = c => c;
   const table = el("table", { class: "result" + (compact ? " compact" : "") },
     el("thead", {}, el("tr", {}, cols.map((c, i) => el("th", { scope: "col", class: numeric[i] ? "n-cell" : "" }, head(c))))),
     el("tbody", {}, rows.map(r => el("tr", {}, cols.map((c, i) => cell(r[c], types[i]))))));
   return el("div", { class: "table-wrap" }, table);
+}
+
+/**
+ * Wrap a scrolling table so its edges show when there is more to see: a soft shade on the side
+ * that can scroll. Returns the wrapper. The shades are drawn by style.css (.scroll-host).
+ */
+export function scrollHints(wrap) {
+  const host = el("div", { class: "scroll-host" }, wrap, el("div", { class: "shade-b", "aria-hidden": "true" }));
+  const update = () => {
+    const x = wrap.scrollLeft, maxX = wrap.scrollWidth - wrap.clientWidth;
+    const y = wrap.scrollTop, maxY = wrap.scrollHeight - wrap.clientHeight;
+    host.classList.toggle("more-l", x > 1);
+    host.classList.toggle("more-r", maxX - x > 1);
+    host.classList.toggle("more-b", maxY - y > 1);
+  };
+  wrap.addEventListener("scroll", update, { passive: true });
+  wrap.addEventListener("animationend", update);   // rows slide in a few pixels, then settle
+  const ro = new ResizeObserver(update);
+  ro.observe(wrap);
+  if (wrap.firstElementChild) ro.observe(wrap.firstElementChild);
+  return host;
 }
