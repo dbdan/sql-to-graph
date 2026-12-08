@@ -16,6 +16,7 @@ test = ["pytest"]
 
 [project.scripts]
 sql-to-graph = "sql_to_graph.__main__:main"
+sql-to-graph-joinpath = "sql_to_graph.joinpath:main"
 
 [tool.setuptools]
 packages = ["sql_to_graph"]

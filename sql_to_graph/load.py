@@ -159,6 +159,22 @@ def load(
                 f"MERGE (a)-[x:{rel}]->(b) SET x += r.props",
                 {"rows": ref_rows(fks)},
             )
+    # Table-level join graph: one JOINS_TO per usable key, so path search runs over
+    # tables, and each hop carries the columns to put in a SQL JOIN.
+    joins_to = [
+        {
+            "src": f"{db_name}:{fk.table}", "dst": f"{db_name}:{fk.ref_table}",
+            "from_column": fk.column, "to_column": fk.ref_column,
+            "props": {"declared": fk.declared, "confidence": fk.confidence},
+        }
+        for fk in accepted
+    ]
+    if joins_to:
+        sink.write(
+            "UNWIND $rows AS r MATCH (a:SqlTable {key: r.src}) MATCH (b:SqlTable {key: r.dst}) "
+            "MERGE (a)-[j:JOINS_TO {from_column: r.from_column, to_column: r.to_column}]->(b) SET j += r.props",
+            {"rows": joins_to},
+        )
     stats["tables"] = len(catalog.tables)
     if schema_only:
         return stats

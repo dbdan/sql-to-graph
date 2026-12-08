@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">One Relate file, three ways in</title>
+  <desc id="desc">sql-to-graph turns the legacy SQLite database into one Relate file, stores/chinook-legacy.rl. The same file opens from the command line, from a coding agent over MCP, and in a browser tab through WebAssembly.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b3cc4"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+      .h { font-size: 21px; font-weight: 700; fill: #1f1640; }
+      .t { font-size: 16px; fill: #3d3a4a; }
+      .c { font-size: 14px; fill: #4a2fb0; }
+      .small { font-size: 14px; fill: #6b6878; }
+      .label { font-size: 15px; font-weight: 600; fill: #5b3cc4; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="#ffffff"/>
+  <rect x="1" y="1" width="1198" height="558" rx="18" fill="none" stroke="#e4e0f2" stroke-width="2"/>
+
+  <text x="40" y="54" class="sans h" style="font-size:26px">One Relate file, three ways in</text>
+  <text x="40" y="84" class="sans t">No database server anywhere. Every door runs the same Relate engine and the same Cypher.</text>
+
+  <!-- Source -->
+  <rect x="40" y="220" width="220" height="130" rx="12" fill="#f6f5fa" stroke="#cfcadf" stroke-width="2"/>
+  <text x="60" y="256" class="sans h">Legacy SQLite</text>
+  <text x="60" y="284" class="mono c">chinook-legacy.sqlite</text>
+  <text x="60" y="314" class="sans small">11 tables, 15,607 rows</text>
+  <text x="60" y="336" class="sans small">0 declared foreign keys</text>
+
+  <line x1="262" y1="285" x2="372" y2="285" stroke="#5b3cc4" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="317" y="268" text-anchor="middle" class="mono c">sql-to-graph</text>
+  <text x="317" y="310" text-anchor="middle" class="mono c">--infer</text>
+
+  <!-- Store -->
+  <rect x="378" y="190" width="290" height="190" rx="14" fill="#5b3cc4"/>
+  <text x="400" y="232" class="sans h" style="fill:#ffffff">One Relate file</text>
+  <text x="400" y="262" class="mono" style="font-size:15px;fill:#ffffff">stores/chinook-legacy.rl</text>
+  <text x="400" y="298" class="sans" style="font-size:15px;fill:#e6e0ff">schema layer + data layer</text>
+  <text x="400" y="322" class="sans" style="font-size:15px;fill:#e6e0ff">9 inferred keys, with evidence</text>
+  <text x="400" y="346" class="sans" style="font-size:15px;fill:#e6e0ff">committed in this repo</text>
+
+  <!-- Arrows out -->
+  <path d="M670,250 C710,250 710,160 750,160" fill="none" stroke="#5b3cc4" stroke-width="3" marker-end="url(#arrow)"/>
+  <line x1="670" y1="296" x2="750" y2="296" stroke="#5b3cc4" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M670,320 C710,320 710,430 750,430" fill="none" stroke="#5b3cc4" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <!-- Door 1 -->
+  <rect x="756" y="110" width="414" height="104" rx="12" fill="#f6f5fa" stroke="#cfcadf" stroke-width="2"/>
+  <text x="776" y="142" class="sans label">1  COMMAND LINE</text>
+  <text x="776" y="170" class="mono c">relate --database stores/chinook-legacy.rl</text>
+  <text x="776" y="192" class="mono c">  --read-only "MATCH ... RETURN ..."</text>
+
+  <!-- Door 2 -->
+  <rect x="756" y="244" width="414" height="104" rx="12" fill="#f6f5fa" stroke="#cfcadf" stroke-width="2"/>
+  <text x="776" y="276" class="sans label">2  AGENT OVER MCP</text>
+  <text x="776" y="304" class="mono c">relate serve --mcp stdio --read-only</text>
+  <text x="776" y="328" class="sans small">Claude Code calls read_cypher and get_schema</text>
+
+  <!-- Door 3 -->
+  <rect x="756" y="378" width="414" height="104" rx="12" fill="#f6f5fa" stroke="#cfcadf" stroke-width="2"/>
+  <text x="776" y="410" class="sans label">3  BROWSER TAB</text>
+  <text x="776" y="438" class="sans t">Relate compiled to WebAssembly</text>
+  <text x="776" y="462" class="mono c">dbdan.github.io/sql-to-graph</text>
+
+  <text x="40" y="522" class="sans small">Judges can open the committed file with the CLI without running the importer. The browser loads an export of the same store.</text>
+</svg>

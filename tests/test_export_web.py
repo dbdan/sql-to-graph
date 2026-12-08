@@ -30,7 +30,7 @@ def test_graph_json_matches_store():
     for g in graph["rels"]:
         rel_counts[g["type"]] = rel_counts.get(g["type"], 0) + len(g["rows"])
     assert rel_counts == types
-    assert sum(labels.values()) == 6968 and sum(types.values()) == 24550
+    assert sum(labels.values()) == 6968 and sum(types.values()) == 24559
 
 
 def test_queries_json_matches_query_files():
