@@ -808,3 +808,5 @@ textarea.editor::selection { background: rgba(196, 181, 255, 0.35); }
   .mesh::before { animation: none; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; transition-duration: 0.001ms !important; }
 }
+/* A word the caption leans on. */
+.caption .stress { font-weight: 700; color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }

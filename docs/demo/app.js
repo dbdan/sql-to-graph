@@ -412,7 +412,7 @@ async function step5(my) {
   const sql = sqlFromComments(q.text);
   stageView.append(
     caption(`A path through ${path.length} tables.`,
-      `${path.join(" → ")}, along ${relTypes.join(", ")}. All of these keys were inferred, since the database declares none of them.`),
+      [`${path.join(" → ")}, along ${relTypes.join(", ")}. All of these keys were `, el("strong", { class: "stress" }, "inferred"), ", since the database declares none of them."]),
     g.wrap,
     el("div", { class: "s5" },
       el("div", {},
