@@ -406,7 +406,7 @@ table.result .tok {
 .tip td:first-child { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
 
 /* Step 0: the ways to connect to Relate. Static HTML, shown before the engine loads. */
-.stage-connect { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; container-type: inline-size; }
+.stage-connect { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; container-type: inline-size; }
 .stage-connect[hidden] { display: none; }
 .stage-connect > * { flex-shrink: 0; animation: enter 0.3s var(--ease) both; }
 .connect-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 24px; }
@@ -420,13 +420,11 @@ table.result .tok {
 .relate-logo svg { display: block; height: 32px; width: auto; aspect-ratio: 158 / 33.2; }
 .relate-logo .lk-by { opacity: 0; }
 .relate-brand .by { margin: 32px 0 0; font-size: 14px; line-height: 1.3; color: var(--muted); font-weight: 600; }
-.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
-/* connect.js packs the cards into columns (1 and 4, 2 and 5, 3 and 6) by giving each a row span. */
-.ways.packed { grid-auto-rows: 1px; row-gap: 0; }
-.ways.packed .way { margin-bottom: 12px; }
+/* Six cards of one size: equal columns, equal rows, and the same parts at the same heights. */
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; align-items: stretch; }
 .way {
-  display: flex; flex-direction: column; gap: 5px; min-width: 0;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 11px 13px 13px; box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 9px 12px 10px; box-shadow: var(--shadow-sm);
 }
 .way h3 { margin: 0; font-size: 16.5px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
 .way .docs { font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -437,15 +435,18 @@ table.result .tok {
 .way .docs:hover { text-decoration: underline; }
 .way .used { margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
 .way .used .where { display: block; }
+.way .used { min-height: 2.95em; }
+.way .say { min-height: 4.2em; }
+.way > pre.code { flex: 1; }
 .way .used.not { color: var(--faint); }
 .badge {
   display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
   color: #087150; background: #e3f6ee; border: 1px solid #b5e4d1;
 }
-.way .say { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+.way .say { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .way pre.code {
-  margin: 2px 0 0; padding: 9px 11px; border-radius: 9px; background: var(--code-bg); color: var(--code-text);
-  font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: break-word;
+  margin: 2px 0 0; padding: 8px 10px; border-radius: 9px; background: var(--code-bg); color: var(--code-text);
+  font-size: 12px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: break-word;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 12px -4px rgba(13, 23, 51, 0.35);
 }
 .t-dim { color: var(--code-dim); }
