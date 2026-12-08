@@ -13,7 +13,7 @@
 <header class="top">
   <div class="brand">
     <h1>sql-to-graph</h1>
-    <p class="pitch">Turn a SQLite database into a Relate graph, and recover the relationships its schema never declared.</p>
+    <p class="pitch">A SQLite database turned into a Relate graph, including the foreign keys nobody declared.</p>
   </div>
   <div class="top-right">
     <p class="chip" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="status-text">Loading the graph into Relate…</span></p>
@@ -28,49 +28,49 @@
         <button class="step-head" type="button" aria-controls="step-body-1"><span class="num">1</span><span class="title">The inherited database</span></button>
         <div class="step-body" id="step-body-1">
           <pre class="cmd"><code><span class="t-bin">sqlite3</span> data/chinook-legacy.sqlite <span class="t-str">".schema Invoice"</span></code></pre>
-          <p>You inherit a SQLite database. Its schema declares no foreign keys, so nothing says how the tables connect.</p>
+          <p>Say you've inherited this SQLite database. The schema has no foreign keys in it, so you can't tell how the tables connect.</p>
         </div>
       </li>
       <li class="step" data-step="2">
         <button class="step-head" type="button" aria-controls="step-body-2"><span class="num">2</span><span class="title">Read the catalog</span></button>
         <div class="step-body" id="step-body-2">
           <pre class="cmd"><code><span class="t-bin">sql-to-graph</span> data/chinook-legacy.sqlite <span class="t-flag">--out</span> stores/chinook-legacy.rl</code></pre>
-          <p>The importer reads every table, column and row into one Relate file. Some columns look like keys, but nothing says so.</p>
+          <p>The importer copies the tables, columns and rows into a Relate file. A few of these columns look like keys, but the schema doesn't say so.</p>
         </div>
       </li>
       <li class="step" data-step="3">
         <button class="step-head" type="button" aria-controls="step-body-3"><span class="num">3</span><span class="title">Infer the undeclared keys</span></button>
         <div class="step-body" id="step-body-3">
           <pre class="cmd"><code><span class="t-bin">sql-to-graph</span> data/chinook-legacy.sqlite <span class="t-flag">--out</span> stores/chinook-legacy.rl <span class="t-flag">--infer</span></code></pre>
-          <p>It compares column names and values. Strong matches become INFERRED_REFERENCES, weak ones become CANDIDATE_REFERENCES. Click a link to see its evidence.</p>
+          <p>Now it compares column names and values. A strong match is stored as INFERRED_REFERENCES, and anything weaker goes to CANDIDATE_REFERENCES for a person to look at. Click a link to see its scores.</p>
         </div>
       </li>
       <li class="step" data-step="4">
         <button class="step-head" type="button" aria-controls="step-body-4"><span class="num">4</span><span class="title">Check it against the answer key</span></button>
         <div class="step-body" id="step-body-4">
           <pre class="cmd"><code><span class="t-bin">sql-to-graph</span> data/chinook-legacy.sqlite <span class="t-flag">--out</span> stores/chinook-legacy.rl <span class="t-flag">--infer</span> <span class="t-flag">--answer-key</span> data/chinook-legacy.answer-key.json</code></pre>
-          <p>The original Chinook schema is the answer key. This page compares it with the inferred links it just read from the graph.</p>
+          <p>The original Chinook schema still has its keys, so it works as an answer key. The page checks it against the inferred links it just read from the graph.</p>
         </div>
       </li>
       <li class="step" data-step="5">
-        <button class="step-head" type="button" aria-controls="step-body-5"><span class="num">5</span><span class="title">Five tables, one path</span></button>
+        <button class="step-head" type="button" aria-controls="step-body-5"><span class="num">5</span><span class="title">Follow a path instead of joins</span></button>
         <div class="step-body" id="step-body-5">
           <pre class="cmd"><code><span class="t-bin">python</span> <span class="t-flag">-m</span> sql_to_graph.query stores/chinook-legacy.rl queries/04-customer-genres.cypher</code></pre>
-          <p>Which genres does each country spend on? SQL needs four joins across five tables. The graph needs one path, and no key was ever declared.</p>
+          <p>Which genres does each country spend on? In SQL you'd write four joins across five tables, and you'd need to know the keys first. In the graph it's a single path over the inferred keys.</p>
         </div>
       </li>
       <li class="step" data-step="6">
         <button class="step-head" type="button" aria-controls="step-body-6"><span class="num">6</span><span class="title">What breaks if I delete this row?</span></button>
         <div class="step-body" id="step-body-6">
           <pre class="cmd"><code><span class="t-bin">python</span> <span class="t-flag">-m</span> sql_to_graph.query stores/chinook-legacy.rl queries/05-delete-impact.cypher</code></pre>
-          <p>Before you delete a customer, find every row that depends on it. One pattern follows the inferred keys, hop by hop.</p>
+          <p>What goes with a customer if you delete it? This query follows the inferred keys back from the customer and lists the rows that depend on it at each hop.</p>
         </div>
       </li>
       <li class="step" data-step="7">
         <button class="step-head" type="button" aria-controls="step-body-7"><span class="num">7</span><span class="title">Ask the graph yourself</span></button>
         <div class="step-body" id="step-body-7">
           <pre class="cmd"><code><span class="t-bin">relate</span> <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span> <span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span></code></pre>
-          <p>Run any Cypher against the same graph, here in the page. The CLI above does the same against the committed store.</p>
+          <p>Try your own Cypher against the graph in this page. The command above runs the same thing against the committed store.</p>
         </div>
       </li>
     </ol>
