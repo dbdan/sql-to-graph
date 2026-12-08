@@ -2,25 +2,26 @@
 // same picture carries through steps 1 to 5 and the links cross as little as possible.
 import { el, fmtInt, fmtNum, reducedMotion } from "./util.js";
 
-const W = 180;          // card width
+const W = 192;          // card width
 const HEAD = 42;        // card header height
 const RH = 22;          // column row height
 const PAD = 6;          // padding above and below the column rows
-const XS = [70, 298, 526, 754, 982];
+const XS = [70, 306, 542, 778, 1014];
 // [grid column, y in the compact modes (rows, keys), y in the columns mode]
 const LAYOUT = {
   Employee:      [0, 40, 20],
-  Customer:      [0, 280, 425],
+  Customer:      [0, 245, 394],
   Playlist:      [1, 40, 20],
-  Invoice:       [1, 280, 425],
+  Invoice:       [1, 245, 394],
   PlaylistTrack: [2, 40, 20],
-  InvoiceLine:   [2, 280, 425],
+  InvoiceLine:   [2, 245, 394],
   Artist:        [3, 40, 20],
-  Track:         [3, 280, 425],
+  Track:         [3, 245, 394],
   Album:         [4, 40, 20],
-  MediaType:     [4, 280, 425],
-  Genre:         [4, 470, 550],
+  MediaType:     [4, 245, 394],
+  Genre:         [4, 400, 500],
 };
+const ROW = { columns: 20 };   // row height per mode, when it differs from RH
 export const VIEW = { compact: [-50, 10, 1226, 600], columns: [-50, 0, 1226, 785] };
 
 const KEYISH = /(Id|_id|_no|_ref|_code|_key)$/;
@@ -49,7 +50,9 @@ function shownColumns(t, mode, keyCols) {
 /**
  * Render into an <svg>.
  * opts: mode ("rows" | "columns" | "keys"), links [{kind, from:[t,c], to:[t,c], label, aria, data}],
- *       keyCols Set("Table.col"), highlightKeyish, onLink(link, g), onTable(name, g), view [x,y,w,h], path [tables]
+ *       keyCols Set("Table.col"), highlightKeyish, onLink(link, g), onTable(name, g), view [x,y,w,h], path [tables],
+ *       traceable (adds a highlight row behind each column and a filter tag per card, for trace.js),
+ *       inert (links are pictures, not buttons)
  */
 export function renderSchema(svg, tables, opts) {
   const mode = opts.mode;
@@ -58,12 +61,16 @@ export function renderSchema(svg, tables, opts) {
   svg.setAttribute("viewBox", view.join(" "));
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   const pos = place(tables, mode);
+  const rh = ROW[mode] || RH;
   const maxRows = Math.max(...tables.map(t => t.rows || 1));
   const defs = el("defs");
   for (const k of ["inferred", "candidate", "missed"]) {
     defs.append(el("marker", { id: "arrow-" + k, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" },
       el("path", { d: "M0,1 L9,5 L0,9 z", style: `fill: var(--${k === "inferred" ? "accent" : k})` })));
   }
+  defs.append(el("linearGradient", { id: "bar-grad", x1: 0, y1: 0, x2: 1, y2: 0 },
+    el("stop", { offset: 0, style: "stop-color: var(--accent)" }),
+    el("stop", { offset: 1, style: "stop-color: var(--magenta)" })));
   svg.append(defs);
   const linkLayer = el("g", { class: "links" });
   const cardLayer = el("g", { class: "cards" });
@@ -73,17 +80,20 @@ export function renderSchema(svg, tables, opts) {
   // Cards.
   const ports = {};   // "Table.col" -> {yl, xl, xr}
   const boxes = {};
+  const colRows = {}; // "Table.col" -> {rect, text}, when traceable
+  const pills = {};   // table -> {g, rect, text}, when traceable
   for (const t of tables) {
     const p = pos[t.name];
     const { cols, more } = shownColumns(t, mode, opts.keyCols || new Set());
     let h;
     if (mode === "rows") h = HEAD + 56;
-    else h = HEAD + PAD + (cols.length + (more ? 1 : 0)) * RH + PAD;
+    else h = HEAD + PAD + (cols.length + (more ? 1 : 0)) * rh + PAD;
     boxes[t.name] = { x: p.x, y: p.y, w: W, h, col: p.col };
     const g = el("g", { class: "card", transform: `translate(${p.x},${p.y})`, "data-table": t.name });
     g.append(
       el("rect", { class: "bg", width: W, height: h, rx: 10 }),
-      el("path", { class: "head-fill", d: `M0,10 a10,10 0 0 1 10,-10 h${W - 20} a10,10 0 0 1 10,10 v${HEAD - 10} h${-W} z`, style: "fill: var(--card-head)" }),
+      el("path", { class: "head-fill", d: `M0,10 a10,10 0 0 1 10,-10 h${W - 20} a10,10 0 0 1 10,10 v${HEAD - 10} h${-W} z` }),
+      el("line", { class: "head-line", x1: 0, x2: W, y1: HEAD, y2: HEAD }),
       el("text", { class: "tname", x: 12, y: 28 }, t.name),
     );
     if (mode === "rows") {
@@ -94,14 +104,29 @@ export function renderSchema(svg, tables, opts) {
       );
     }
     cols.forEach((c, i) => {
-      const y = HEAD + PAD + i * RH;
+      const y = HEAD + PAD + i * rh;
       const keyish = opts.highlightKeyish && looksLikeKey(c);
-      if (keyish) g.append(el("rect", { class: "keyish-bg", x: 4, y: y + 1, width: W - 8, height: RH - 2, rx: 4 }));
-      g.append(el("text", { class: "col mono" + (mode === "columns" ? " small" : "") + (c.pk ? " pk" : "") + (keyish ? " keyish-text" : ""), x: 12, y: y + 16.5 }, c.name));
-      if (c.pk) g.append(el("text", { class: "tag", x: W - 10, y: y + 15.5, "text-anchor": "end" }, "PK"));
-      ports[t.name + "." + c.name] = { y: p.y + y + RH / 2 };
+      if (keyish) g.append(el("rect", { class: "keyish-bg", x: 5, y: y + 1, width: W - 10, height: rh - 2, rx: 4 }));
+      if (opts.traceable) {
+        const rect = el("rect", { class: "colhit", x: 5, y: y + 1, width: W - 10, height: rh - 2, rx: 4 });
+        g.append(rect);
+        colRows[t.name + "." + c.name] = { rect, card: g };
+      }
+      const label = el("text", { class: "col mono" + (mode === "columns" ? " small" : "") + (c.pk ? " pk" : "") + (keyish ? " keyish-text" : ""), x: 12, y: y + rh / 2 + 5.5 }, c.name);
+      g.append(label);
+      if (opts.traceable) colRows[t.name + "." + c.name].text = label;
+      if (c.pk) g.append(el("text", { class: "tag", x: W - 10, y: y + rh / 2 + 4.5, "text-anchor": "end" }, "PK"));
+      ports[t.name + "." + c.name] = { y: p.y + y + rh / 2 };
     });
-    if (more) g.append(el("text", { class: "more", x: 12, y: HEAD + PAD + cols.length * RH + 16 }, `+ ${more} more column${more > 1 ? "s" : ""}`));
+    if (opts.traceable) {
+      // A tag above the card's top edge, filled in when a query filters this table by a literal.
+      const rect = el("rect", { x: 0, y: -27, width: 0, height: 25, rx: 12.5 });
+      const text = el("text", { class: "mono", x: 0, y: -9, "text-anchor": "middle" });
+      const pg = el("g", { class: "pill", "aria-hidden": "true" }, rect, text);
+      g.append(pg);
+      pills[t.name] = { g: pg, rect, text };
+    }
+    if (more) g.append(el("text", { class: "more", x: 12, y: HEAD + PAD + cols.length * rh + 16 }, `+ ${more} more column${more > 1 ? "s" : ""}`));
     if (opts.onTable) {
       g.classList.add("clickable");
       g.setAttribute("tabindex", "0");
@@ -153,7 +178,9 @@ export function renderSchema(svg, tables, opts) {
         d = `M${x1},${y1} C${x1 + s * dx},${y1} ${x2 - s * dx},${y2} ${x2},${y2}`;
       }
     }
-    const g = el("g", { class: `link ${link.kind}`, tabindex: "0", role: "button", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` });
+    const g = el("g", opts.inert
+      ? { class: `link ${link.kind}`, role: "img", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` }
+      : { class: `link ${link.kind}`, tabindex: "0", role: "button", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` });
     const line = el("path", { class: "line", d, "marker-end": `url(#arrow-${link.kind === "declared" ? "inferred" : link.kind})` });
     g.append(el("path", { class: "hit", d }), line);
     linkLayer.append(g);
@@ -167,13 +194,13 @@ export function renderSchema(svg, tables, opts) {
     const tAt = o.link.labelAt ?? 0.5;
     let pt = o.line.getPointAtLength(len * tAt);
     let { x, y } = pt;
-    const w = 12 + o.link.label.length * 9, h = 24;
-    if (o.bracket && o.short) x -= w / 2 + 4;
+    const w = 18 + o.link.label.length * 9.2, h = 26;
+    if (o.bracket && o.short) x -= w / 2 - 14;
     for (let tries = 0; tries < 8 && placed.some(p => Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - y) < h + 2); tries++) y += h + 4;
     placed.push({ x, y, w });
     const lbl = el("g", { class: "lbl", transform: `translate(${x},${y})` },
-      el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 6 }),
-      el("text", { x: 0, y: 5, "text-anchor": "middle" }, o.link.label));
+      el("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: h / 2 }),
+      el("text", { x: 0, y: 5.5, "text-anchor": "middle" }, o.link.label));
     o.g.append(lbl);
     o.lbl = lbl;
   }
@@ -184,7 +211,21 @@ export function renderSchema(svg, tables, opts) {
   }
   // Labels go on top of every line.
   for (const o of out) if (o.lbl) { const holder = el("g", { class: o.g.getAttribute("class"), "aria-hidden": "true", "data-link": `${o.link.from.join(".")}>${o.link.to.join(".")}` }); holder.append(o.lbl); labelLayer.append(holder); o.lblHolder = holder; holder.addEventListener("click", () => opts.onLink && opts.onLink(o.link, o.g)); }
-  return { links: out, cards: [...cardLayer.children], boxes };
+  if (!opts.view) fitView(svg, [cardLayer, linkLayer, labelLayer]);
+  return { links: out, cards: [...cardLayer.children], boxes, cols: colRows, pills };
+}
+
+/** Crop the viewBox to what was drawn, so the graph fills the pane it sits in. */
+function fitView(svg, layers, pad = 24) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const layer of layers) {
+    if (!layer.childNodes.length) continue;
+    const b = layer.getBBox();
+    if (!b.width && !b.height) continue;
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+  }
+  if (!isFinite(x0)) return;
+  svg.setAttribute("viewBox", [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map(v => Math.round(v)).join(" "));
 }
 
 /** Reveal links one at a time. Returns a cancel function. */

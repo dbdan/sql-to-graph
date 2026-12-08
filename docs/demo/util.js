@@ -1,5 +1,5 @@
 const SVG = "http://www.w3.org/2000/svg";
-const SVG_TAGS = new Set(["svg", "g", "rect", "path", "text", "tspan", "circle", "line", "defs", "marker", "title"]);
+const SVG_TAGS = new Set(["svg", "g", "rect", "path", "text", "tspan", "circle", "line", "defs", "marker", "title", "linearGradient", "stop"]);
 
 /** Make an element. SVG tags get the SVG namespace. Children may be strings or nodes. */
 export function el(tag, attrs = {}, ...children) {
