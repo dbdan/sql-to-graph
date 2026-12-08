@@ -25,23 +25,3 @@
     })
     .catch(function () {});
 })();
-
-// Pack the six cards into three columns without gaps under the short ones. DOM order stays 1 to 6.
-(function () {
-  var grid = document.querySelector(".ways");
-  if (!grid || typeof ResizeObserver !== "function") return;
-  var cards = Array.prototype.slice.call(grid.children);
-  function pack() {
-    var cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-    if (cols < 2) { grid.classList.remove("packed"); cards.forEach(function (c) { c.style.gridRowEnd = c.style.gridColumn = ""; }); return; }
-    grid.classList.add("packed");
-    cards.forEach(function (c, i) {
-      c.style.gridColumn = String(i % cols + 1);
-      c.style.gridRowEnd = "span " + Math.ceil(c.getBoundingClientRect().height + 12);
-    });
-  }
-  var ro = new ResizeObserver(function () { requestAnimationFrame(pack); });
-  ro.observe(grid);
-  cards.forEach(function (c) { ro.observe(c); });
-  pack();
-})();
