@@ -24,6 +24,13 @@
 <main class="panes">
   <nav class="steps-pane" aria-label="Demo steps">
     <ol class="steps" id="steps">
+      <li class="step" data-step="0">
+        <button class="step-head" type="button" aria-controls="step-body-0"><span class="num">0</span><span class="title">Connect to Relate</span></button>
+        <div class="step-body" id="step-body-0">
+          <pre class="cmd"><code><span class="t-bin">pip</span> install relate-db</code></pre>
+          <p>Relate is Neo4j's embedded graph database. This project reaches it four ways: from Python, from the command line, from an agent over MCP, and in this page.</p>
+        </div>
+      </li>
       <li class="step" data-step="1">
         <button class="step-head" type="button" aria-controls="step-body-1"><span class="num">1</span><span class="title">The inherited database</span></button>
         <div class="step-body" id="step-body-1">
@@ -82,7 +89,60 @@
   </nav>
 
   <section class="stage" id="stage" aria-live="polite" aria-label="Visual for the active step">
-    <div class="stage-loading" id="stage-loading">
+    <div class="stage-connect" id="stage-connect">
+      <div class="connect-top">
+        <div class="caption">
+          <p class="eyebrow">Step 0 · Connect to Relate</p>
+          <h2>Six ways in to Relate</h2>
+          <p>Relate is an embedded graph database, so there is no server to run unless you want one. This project uses four of these ways in.</p>
+        </div>
+        <div class="relate-brand">
+          <a class="relate-logo" id="relate-logo" href="https://relatedb.ai/" target="_blank" rel="noopener" aria-label="Relate"></a>
+          <p class="by">Relate by Neo4j</p>
+        </div>
+      </div>
+      <div class="ways">
+        <article class="way">
+          <h3>Embedded in your code (Python)</h3>
+          <p class="used"><span class="badge">Used in this project</span> <span class="where">importer and query runner</span></p>
+          <p class="say">The engine runs in your own process. Open a store file and query it with Cypher. <a class="docs" href="https://relatedb.ai/docs/get-started/python/" target="_blank" rel="noopener">Docs<span class="sr-only">: Python, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">pip</span> install relate-db</span><span class="ln"><span class="t-kw">import</span> relate</span><span class="ln">db = relate.Database(<span class="t-str">"stores/chinook-legacy.rl"</span>, read_only=<span class="t-kw">True</span>)</span><span class="ln">db.execute(<span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span>)</span></pre>
+        </article>
+        <article class="way">
+          <h3>Command line</h3>
+          <p class="used"><span class="badge">Used in this project</span> <span class="where">inspecting the committed store</span></p>
+          <p class="say">Install the relate binary on macOS, Linux or Windows, then run Cypher on a store file from your shell. <a class="docs" href="https://relatedb.ai/docs/get-started/install/" target="_blank" rel="noopener">Docs<span class="sr-only">: command line, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">curl</span> <span class="t-flag">-sSfL</span> https://relatedb.ai/install.sh | <span class="t-bin">bash</span></span><span class="ln"><span class="t-dim">PS&gt; </span><span class="t-bin">irm</span> https://relatedb.ai/install.ps1 | <span class="t-bin">iex</span></span><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span> <span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span></span></pre>
+        </article>
+        <article class="way">
+          <h3>An agent, over MCP</h3>
+          <p class="used"><span class="badge">Used in this project</span> <span class="where">Claude Code, via .mcp.json</span></p>
+          <p class="say">Claude Code or any other MCP client can query the committed store read-only. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: MCP, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> serve <span class="t-flag">--mcp</span> stdio <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span></span></pre>
+          <details class="mcp-json" id="mcp-json" hidden><summary>The repo's .mcp.json starts Relate's MCP server</summary><pre class="code"></pre></details>
+        </article>
+        <article class="way">
+          <h3>In the browser, WebAssembly</h3>
+          <p class="used"><span class="badge">Used in this project</span> <span class="where">this page</span></p>
+          <p class="say">The same engine, compiled to WebAssembly, runs in a browser tab with no server behind it. <a class="docs" href="https://relatedb.ai/docs/get-started/browser/" target="_blank" rel="noopener">Docs<span class="sr-only">: WebAssembly, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">npm</span> install @relate/relate-wasm</span><span class="ln"><span class="t-kw">import</span> init, { RelateDb } <span class="t-kw">from</span> <span class="t-str">".../relate.js"</span>;</span><span class="ln"><span class="t-kw">await</span> init();</span><span class="ln"><span class="t-kw">const</span> db = <span class="t-kw">new</span> RelateDb();</span></pre>
+        </article>
+        <article class="way">
+          <h3>As a server: Bolt and HTTP</h3>
+          <p class="used not">Not used here</p>
+          <p class="say">Neo4j drivers connect over Bolt, and the HTTP surface follows the shape of Neo4j's Query API v2. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: server, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> serve <span class="t-flag">--bolt</span> 7687 <span class="t-flag">--http</span> 7474</span></pre>
+        </article>
+        <article class="way langs">
+          <h3>Other languages, in-process</h3>
+          <p class="used not">Not used here</p>
+          <p class="say">Relate also embeds in Node.js, Rust, Java, .NET, Go, Swift and C. <a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: other languages, opens in a new tab</span></a></p>
+          <pre class="code"><span class="ln"><span class="lbl t-com">Node.js</span><span><span class="t-bin">npm</span> install @relate/relate</span></span><span class="ln"><span class="lbl t-com">Rust</span><span><span class="t-bin">cargo</span> add relate</span></span><span class="ln"><span class="lbl t-com">Java</span><span>ai.relatedb:relate</span></span><span class="ln"><span class="lbl t-com">.NET</span><span>Relate.Net</span></span><span class="ln"><span class="lbl t-com">Go</span><span>github.com/relatedb/relate/clients/go</span></span></pre>
+        </article>
+      </div>
+      <p class="fineprint">Relate and Neo4j are trademarks of Neo4j, Inc. This project is an independent hackathon entry and is not affiliated with or endorsed by Neo4j.</p>
+    </div>
+    <div class="stage-loading" id="stage-loading" hidden>
       <div class="spinner" aria-hidden="true"></div>
       <p>Loading the graph into Relate…</p>
     </div>
@@ -98,6 +158,7 @@
 </main>
 
 <script src="demo/nav.js"></script>
+<script src="demo/connect.js"></script>
 <script nomodule>window.demoFatal("This browser does not support JavaScript modules.");</script>
 <script>
   if (location.protocol === "file:") {

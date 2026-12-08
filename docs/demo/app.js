@@ -8,7 +8,6 @@ import { makeTracer } from "./trace.js";
 
 const engine = new Engine();
 const stageView = document.getElementById("stage-view");
-const stageLoading = document.getElementById("stage-loading");
 const statusChip = document.getElementById("status");
 const statusText = document.getElementById("status-text");
 
@@ -79,8 +78,7 @@ async function start() {
     const [queries, meta] = await Promise.all([fetchJson("queries.json"), fetchJson("meta.json")]);
     const g = await loadGraph();
     S = { ...g, queries, meta };
-    stageLoading.hidden = true;
-    stageView.hidden = false;
+    window.demoNav.ready();
     window.demoNav.onChange(showStep);
     window.__demo = { engine, state: () => S, ready: true, plan: (cypher, res) => planTrace(cleanCypher(cypher), model(), res) };
   } catch (e) {
@@ -204,6 +202,7 @@ function showStep(n) {
   cleanup(); cleanup = () => {};
   const my = ++token;
   stageView.replaceChildren();
+  if (!STEPS[n]) return;   // step 0 is static HTML in the page
   stageView.dataset.step = n;
   const title = document.querySelector(`#steps .step[data-step="${n}"] .title`);
   stageView.append(el("p", { class: "eyebrow" }, `Step ${n} of ${Object.keys(STEPS).length}` + (title ? ` · ${title.textContent}` : "")));
@@ -538,15 +537,15 @@ function drawRowGraph(box, center, rows, id) {
 
 // Step 7's questions, keyed by query file. The wording says what each query returns.
 const QUESTIONS = {
-  "01-schema-map": { stack: 0, q: "How do the tables connect?" },
   "02-inferred-keys-with-evidence": { stack: 0, q: "Which keys were inferred, and why?" },
   "03-needs-review": { stack: 0, q: "What should a person check first?" },
   "04-customer-genres": { stack: 1, q: "Which genres does each country spend on?" },
   "05-delete-impact": { stack: 1, q: "What depends on customer 5?" },
   "06-join-path": { stack: 1, q: "How do I join Customer to Genre?" },
-  "AGENTS.md": { stack: 1, q: "Which tables depend on Track?" },
+  "AGENTS.md": { stack: 0, q: "Which tables depend on Track?" },
 };
 const STACKS = ["Understand the schema", "Use the graph"];
+const FIRST_QUESTION = "06-join-path";   // what step 7 runs when you first arrive
 
 function step7Links() {
   return graphLinks({ withCandidates: true }).map(l => ({
@@ -580,22 +579,29 @@ function step7(my) {
     }),
     ...S.queries.extra.map(x => ({ key: x.file, src: `from ${x.file}`, cypher: x.cypher, fallback: x.title })),
   ];
-  for (const p of presets) Object.assign(p, QUESTIONS[p.key] || { stack: 1, q: p.fallback });
-  if (consoleState.text === null) { consoleState.text = presets[0].cypher; consoleState.preset = presets[0].key; }
+  // Six questions, three to a stack. Query files without a question here are not shown.
+  for (let i = presets.length - 1; i >= 0; i--) if (!QUESTIONS[presets[i].key]) presets.splice(i, 1);
+  for (const p of presets) Object.assign(p, QUESTIONS[p.key]);
+  if (consoleState.text === null) {
+    const first = presets.find(p => p.key === FIRST_QUESTION) || presets[0];
+    consoleState.text = first.cypher; consoleState.preset = first.key;
+  }
 
-  const ta = el("textarea", { class: "editor", spellcheck: "false", "aria-label": "Cypher query", rows: 8 });
+  const ta = el("textarea", { class: "editor", spellcheck: "false", "aria-label": "Cypher query", "aria-keyshortcuts": "Control+Enter Meta+Enter", rows: 5 });
   ta.value = consoleState.text;
-  const runBtn = el("button", { class: "btn primary", type: "button" }, "Run");
+  const runBtn = el("button", { class: "btn primary", type: "button", title: "Ctrl+Enter or Cmd+Enter" }, "Run");
   const resetBtn = el("button", { class: "btn", type: "button" }, "Reset graph");
   const meta = el("span", { class: "note", "data-field": "meta", "aria-live": "polite" }, "");
+  const srcNote = el("span", { class: "src-note", "data-field": "src" }, "");
+  const showSrc = () => { const p = presets.find(x => x.key === consoleState.preset); srcNote.textContent = p ? "Query: " + p.src : "Your own query"; };
   const out = el("div", { class: "console-out" });
   const capText = el("span", { class: "trace-text", "data-field": "trace" });
   const replayBtn = el("button", { class: "btn small", type: "button", hidden: true }, "Replay");
   const cap = el("div", { class: "trace-cap" }, capText, replayBtn);
 
   const cards = presets.map(p => {
-    const b = el("button", { class: "qcard", type: "button", "aria-pressed": String(p.key === consoleState.preset), "data-preset": p.key },
-      el("span", { class: "q" }, p.q), el("span", { class: "src" }, p.src));
+    const b = el("button", { class: "qcard", type: "button", "aria-pressed": String(p.key === consoleState.preset), "data-preset": p.key, title: p.src },
+      el("span", { class: "q" }, p.q));
     b.addEventListener("click", () => {
       ta.value = p.cypher; consoleState.text = ta.value; consoleState.preset = p.key;
       markSelected();
@@ -606,7 +612,7 @@ function step7(my) {
     });
     return b;
   });
-  const markSelected = () => cards.forEach((b, i) => b.setAttribute("aria-pressed", String(presets[i].key === consoleState.preset)));
+  const markSelected = () => { cards.forEach((b, i) => b.setAttribute("aria-pressed", String(presets[i].key === consoleState.preset))); showSrc(); };
   const stacks = el("div", { class: "qstacks", role: "group", "aria-label": "Example questions" },
     STACKS.map((title, si) => {
       const id = "qstack-" + si;
@@ -615,15 +621,18 @@ function step7(my) {
         el("div", { class: "qlist" }, cards.filter((_, i) => presets[i].stack === si)));
     }));
 
-  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links: step7Links(), traceable: true, inert: true,
+  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links: step7Links(), traceable: true, inert: true, pad: 8,
     aria: "Schema graph. After each run it highlights the tables, columns and links the query touched." });
+  // Questions and the editor share the top row; the picture gets the middle row with the run
+  // controls beside it; the results take the rest of the height.
   const s7 = el("div", { class: "s7" },
-    stacks,
-    el("div", { class: "s7-work" },
-      el("div", { class: "s7-editor" },
-        ta,
-        el("div", { class: "runbar" }, runBtn, resetBtn, el("span", { class: "note" }, "Ctrl+Enter or Cmd+Enter runs"), meta)),
-      el("div", { class: "s7-graph" }, g.wrap, cap)),
+    el("div", { class: "s7-top" }, stacks, el("div", { class: "s7-editor" }, ta)),
+    el("div", { class: "s7-mid" },
+      el("div", { class: "s7-graph" }, g.wrap),
+      el("div", { class: "s7-side" },
+        el("div", { class: "runbar" }, runBtn, resetBtn),
+        el("span", { class: "note keys" }, "Ctrl+Enter or Cmd+Enter runs"),
+        meta, srcNote, cap)),
     el("div", { class: "s7-results" }, out));
 
   ta.addEventListener("input", () => {
@@ -700,21 +709,31 @@ function step7(my) {
 
   stageView.append(
     caption("Ask the graph yourself", "This is your own copy of the graph, running in this tab, so you can write to it too. Reset graph puts it back."),
-    s7,
-    el("div", { class: "panel mcp" },
-      el("h3", {}, "An agent gets the same graph"),
-      el("p", {}, "Claude Code or any other MCP client can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
-      el("pre", {}, tint(S.meta.mcp_json.trim()))));
+    s7);
   drawGraph();
+  showSrc();
 
-  // Fit the step to the pane, so questions, editor, picture and results show without scrolling.
+  // Fit the step to the pane: the picture as large as it can be while the first result rows
+  // (six on a tall screen, four on a short one) still show below it without scrolling.
   const stage = stageView.parentElement;
+  const mid = s7.querySelector(".s7-mid");
   const fit = () => {
-    const twoCols = getComputedStyle(s7.querySelector(".s7-work")).gridTemplateColumns.split(" ").length > 1;
-    if (innerWidth <= 900 || !twoCols) { s7.style.height = ""; return; }
+    const wide = getComputedStyle(mid).gridTemplateColumns.split(" ").length > 1;
+    if (innerWidth <= 900 || !wide) { s7.style.height = ""; g.wrap.style.width = g.wrap.style.height = ""; return; }
     const cs = getComputedStyle(stage);
-    const avail = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (s7.offsetTop - stageView.offsetTop);
-    s7.style.height = Math.max(560, Math.floor(avail)) + "px";
+    const avail = Math.floor(stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (s7.offsetTop - stageView.offsetTop));
+    const gap = parseFloat(getComputedStyle(s7).rowGap) || 0;
+    const rows = innerHeight >= 860 ? 6 : 4;
+    const results = 32 + rows * 34 + 2;   // header and rows as style.css draws them
+    const vb = (g.svg.getAttribute("viewBox") || "0 0 1217 506").split(/\s+/).map(Number);
+    const aspect = vb[2] / vb[3];
+    const side = 210 + (parseFloat(getComputedStyle(mid).columnGap) || 0);
+    let h = Math.max(200, avail - s7.querySelector(".s7-top").offsetHeight - results - 2 * gap);
+    let w = h * aspect;
+    if (w > mid.clientWidth - side) { w = mid.clientWidth - side; h = w / aspect; }
+    g.wrap.style.width = Math.floor(w + 2) + "px";
+    g.wrap.style.height = Math.floor(h + 2) + "px";
+    s7.style.height = Math.max(520, avail) + "px";
   };
   const ro = new ResizeObserver(fit);
   ro.observe(stage);
