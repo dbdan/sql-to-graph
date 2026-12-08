@@ -214,7 +214,7 @@ function step1() {
   const total = S.tables.reduce((s, t) => s + t.rows, 0);
   const g = schemaBlock({ mode: "rows", aria: "Tables in the legacy database, with row counts" });
   stageView.append(
-    caption(`You inherit a database. ${S.tables.length} tables, ${fmtInt(total)} rows, and nothing says how the tables connect.`,
+    caption(`${S.tables.length} tables and ${fmtInt(total)} rows, and the schema doesn't say how they connect.`,
       `Each box is a table in ${S.facts.db.name || "the database"}, read from the graph. The bar is its row count on a log scale.`,
       [["Tables", fmtInt(S.tables.length)], ["Rows", fmtInt(total)], ["Declared foreign keys", fmtInt(declaredCount())]]),
     g.wrap);
@@ -227,16 +227,16 @@ function step2() {
   const named = keyish.filter(c => c.name.includes("_")).map(c => c.name);
   const g = schemaBlock({ mode: "columns", highlightKeyish: true, aria: "Tables and their columns" });
   stageView.append(
-    caption(`${fmtInt(cols.length)} columns. ${plural(keyish.length, "looks", "look")} like a key, but nothing says so.`,
+    caption(`${fmtInt(cols.length)} columns, and ${plural(keyish.length, "looks", "look")} like a key without being declared as one.`,
       `Highlighted: columns that are not their table's primary key, with names that end like a key (Id, _no, _ref, _code). `
-      + (named.length ? `Legacy names such as ${named.slice(0, 3).join(", ")} give only a hint.` : ""),
+      + (named.length ? `Legacy names like ${named.slice(0, 3).join(", ")} are only a hint.` : ""),
       [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]],
       legend(["keyish"])),
     g.wrap);
   g.render();
 }
 
-const HINT = "Click a link to see its evidence. Click a table to highlight its links.";
+const HINT = "Click a link to see why it was inferred, or click a table to highlight its links.";
 function evidencePanel(defaultContent) {
   const body = el("div", {});
   const panel = el("div", { class: "panel evidence-panel", "aria-live": "polite" }, body);
@@ -247,7 +247,7 @@ function evidencePanel(defaultContent) {
 
 async function showEvidence(my, body, link) {
   const [ft, fc] = link.from, [tt, tc] = link.to;
-  body.replaceChildren(el("p", { class: "empty" }, "Reading the evidence from the graph…"));
+  body.replaceChildren(el("p", { class: "empty" }, "Reading the scores from the graph…"));
   const res = await engine.query(Q.evidence, { table: ft, column: fc });
   if (my !== token) return;
   if (res.error) { body.replaceChildren(el("p", { class: "empty" }, "The engine said: " + res.error)); return; }
@@ -260,7 +260,7 @@ async function showEvidence(my, body, link) {
     items.push(el("div", { class: "panel-head" },
       el("h3", {}, `${ft}.${fc} → ${tt}.${tc}`),
       el("span", { class: "meta" }, `read from the graph in ${fmtMs(res.ms)}`)));
-    if (link.kind === "missed") items.push(el("p", { class: "empty" }, "This is a real key in the answer key. The tool did not infer it, and filed it for review instead."));
+    if (link.kind === "missed") items.push(el("p", { class: "empty" }, "This key is in the answer key. The tool didn't infer it and put it on the review list instead."));
     items.push(dl([
       ["Status", row.status, "", "status"],
       ["Confidence", f(row, "confidence"), "", "confidence"],
@@ -275,7 +275,7 @@ async function showEvidence(my, body, link) {
     items.push(el("div", { class: "panel-head" },
       el("h3", {}, `${ft}.${fc} → ${tt}.${tc}`),
       el("span", { class: "meta" }, `read from the graph in ${fmtMs(res.ms)}`)));
-    items.push(el("p", { class: "empty" }, "This is a real key in the answer key. The graph has no inferred link for it."));
+    items.push(el("p", { class: "empty" }, "This key is in the answer key, but the graph has no inferred link for it."));
     for (const r of res.rows) {
       items.push(dl([
         ["What the graph has", `${r.status} → ${r.to_table}.${r.to_column}`, "", "status"],
@@ -333,7 +333,7 @@ function step3(my) {
   const replayBtn = el("button", { class: "btn small", type: "button" }, "Replay");
   stageView.append(
     caption(`${plural(inferred.length, "key")} inferred, ${plural(cands.length, "candidate")} left for review.`,
-      "Solid links are INFERRED_REFERENCES, labelled with their confidence. Dashed links are CANDIDATE_REFERENCES, too weak to trust.",
+      "Solid links are INFERRED_REFERENCES, labelled with their confidence. The dashed ones are CANDIDATE_REFERENCES, which were too weak to accept.",
       [["Inferred", fmtInt(inferred.length)], ["Candidates", fmtInt(cands.length)], ["Declared", fmtInt(declaredCount())]],
       el("div", { class: "toolbar" }, legend(["inferred", "candidate"]), replayBtn)),
     g.wrap, ev.panel);
@@ -365,7 +365,7 @@ function step4(my) {
     legend(["inferred", "candidate", "missed"]));
   stageView.append(
     caption(`Recovered ${fmtInt(s.recovered)} of ${fmtInt(s.expected)} keys, with ${plural(s.falsePositives.length, "false positive")}.`,
-      `The answer key, ${S.meta.answer_key_file}, holds the keys of the original schema. The page compares it with the links it read from the graph.`),
+      `${S.meta.answer_key_file} holds the keys from the original schema, and the page checks the inferred links against it.`),
     board,
     g.wrap,
     ev.panel);
@@ -396,13 +396,13 @@ async function step5(my) {
   const results = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
   const sql = sqlFromComments(q.text);
   stageView.append(
-    caption(`${path.length} tables, one path.`,
-      `${path.join(" → ")}, along ${relTypes.join(", ")}. Every one of these keys was inferred, none declared.`),
+    caption(`A path through ${path.length} tables.`,
+      `${path.join(" → ")}, along ${relTypes.join(", ")}. All of these keys were inferred, since the database declares none of them.`),
     g.wrap,
     el("div", { class: "s5" },
       el("div", {},
         el("div", {}, el("p", { class: "codebox-title" }, `SQL (from the comment in ${q.file})`), el("pre", { class: "codebox" }, tint(sql))),
-        el("div", {}, el("p", { class: "codebox-title" }, "Cypher: one path"), el("pre", { class: "codebox" }, tint(q.cypher)))),
+        el("div", {}, el("p", { class: "codebox-title" }, "Cypher"), el("pre", { class: "codebox" }, tint(q.cypher)))),
       el("div", {}, el("p", { class: "codebox-title" }, "Result, run in your browser"), results)));
   const r = g.render();
   // The path lights hop by hop, as the pattern reads, then the result appears.
@@ -445,7 +445,7 @@ async function step6(my) {
   const total = rows.length;
   const name = [center.props.FirstName, center.props.LastName].filter(Boolean).join(" ");
   head.replaceChildren(caption(`Customer ${id} has ${plural(total, "row")} that depend on it.`,
-    `${name ? name + ", " : ""}${center.props.City || ""}${center.props.Country ? ", " + center.props.Country : ""}. Delete it and these rows point at nothing. One pattern walks back along the inferred keys. Hover a row to see it.`,
+    `${name ? name + ", " : ""}${center.props.City || ""}${center.props.Country ? ", " + center.props.Country : ""}. Delete it and these rows are left pointing at nothing. The query walks back along the inferred keys. Hover a row to see it.`,
     summary.error ? null : summary.rows.map(r => [`Hop ${r.hops}: ${r.table}`, fmtInt(r.rows)])));
   drawRowGraph(graphBox, center, rows, id);
   side.replaceChildren(
@@ -539,7 +539,7 @@ function drawRowGraph(box, center, rows, id) {
 // Step 7's questions, keyed by query file. The wording says what each query returns.
 const QUESTIONS = {
   "01-schema-map": { stack: 0, q: "How do the tables connect?" },
-  "02-inferred-keys-with-evidence": { stack: 0, q: "Which keys were inferred, and on what evidence?" },
+  "02-inferred-keys-with-evidence": { stack: 0, q: "Which keys were inferred, and why?" },
   "03-needs-review": { stack: 0, q: "What should a person check first?" },
   "04-customer-genres": { stack: 1, q: "Which genres does each country spend on?" },
   "05-delete-impact": { stack: 1, q: "What depends on customer 5?" },
@@ -699,11 +699,11 @@ function step7(my) {
   }
 
   stageView.append(
-    caption("Ask the graph yourself", "This is your own copy of the graph, in this tab. Writes are allowed. Reset graph reloads it."),
+    caption("Ask the graph yourself", "This is your own copy of the graph, running in this tab, so you can write to it too. Reset graph puts it back."),
     s7,
     el("div", { class: "panel mcp" },
       el("h3", {}, "An agent gets the same graph"),
-      el("p", {}, "Claude Code, or any MCP client, can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
+      el("p", {}, "Claude Code or any other MCP client can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
       el("pre", {}, tint(S.meta.mcp_json.trim()))));
   drawGraph();
 

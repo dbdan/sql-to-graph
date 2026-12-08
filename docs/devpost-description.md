@@ -1,34 +1,32 @@
 # Devpost description (draft)
 
-**Tagline:** Turn any SQLite database into a Relate graph, including the foreign keys it never declared.
+**Tagline:** Turn a SQLite database into a Relate graph, including the foreign keys it never declared.
 
 ## Inspiration
 
-Every database team inherits a schema nobody documented. Columns like `cust_no` and `trk_id` are foreign keys in practice, but nothing declares them. You can't migrate, report on, or hand that database to an agent until you know what connects to what. Relate's own SQLite migration guide is a careful manual recipe. We wanted one command.
+Plenty of inherited databases come with no documentation and no declared foreign keys. Columns like `cust_no` and `trk_id` are keys in practice, but you only find that out by reading the data. Until you've worked out what connects to what, you can't safely migrate the database or point an agent at it. Relate's own SQLite migration guide walks you through doing this by hand, and I wanted it to be one command.
 
 ## What it does
 
-`sql-to-graph` reads a SQLite file and builds a single Relate graph with two connected layers:
+`sql-to-graph` reads a SQLite file and builds a Relate graph in two layers.
 
-- **Schema:** tables, columns and keys, including the foreign keys it *infers* from column names and value containment. Each inferred key is a relationship carrying its evidence: confidence, name score, the share of values found in the target key, and orphan rows. Weak candidates are kept separately for a person to review.
-- **Data:** one node per row and one relationship per key value. Join tables collapse into a single relationship.
+The schema layer has the tables, columns and keys, including foreign keys it infers from column names and from how many of a column's values show up in another table's key. An inferred key is stored as a relationship with its scores on it (confidence, name score, the share of values matched, and orphan rows), so you can see why it's there. Weaker matches go on a separate review list instead.
 
-What connects to what: `Invoice -[:CUSTOMER]-> Customer`, `InvoiceLine -[:INVOICE]-> Invoice`, `InvoiceLine -[:TRACK]-> Track -[:ALBUM]-> Album -[:ARTIST]-> Artist`, and `Playlist -[:PLAYLIST_TRACK]-> Track`. In the schema layer, `SqlColumn -[:INFERRED_REFERENCES]-> SqlColumn` links each column to the key it points at.
+The data layer has a node per row and a relationship per key value, and join tables turn into a single relationship. So you get `(:Invoice)-[:CUSTOMER]->(:Customer)`, `(:InvoiceLine)-[:TRACK]->(:Track)-[:ALBUM]->(:Album)-[:ARTIST]->(:Artist)`, and `(:Playlist)-[:PLAYLIST_TRACK]->(:Track)`.
 
-Agents can ask the graph how to join two tables. Relate finds the shortest path over declared and inferred keys and returns SQL with the legacy column names, so it runs on a database that never declared those keys.
+Once the keys are in the graph, an agent can ask how to join two tables. Relate finds the shortest path over the declared and inferred keys, and the tool writes SQL using the legacy column names, so it runs against the original database even though those keys were never declared.
 
-We measured it. We took the Chinook database, removed every declared foreign key, and renamed five columns the way legacy systems do. It recovered **9 of 11** keys with **0 false positives**. The two misses are listed for review, with the reason.
+To test it, I took the Chinook sample database, removed all of its declared foreign keys, and renamed five columns the way older systems tend to. It recovered 9 of the 11 keys with no false positives. The two it missed are on the review list along with the reason.
 
-## How we built it
+## How I built it
 
-- Python standard library to read the SQLite catalog, plus Relate's embedded engine through the `relate-db` package. It runs on Windows, macOS and Linux.
-- Constraints are created before loading, and every write is a `MERGE` on keys, so re-runs are idempotent.
-- The store is a single `.rl` file, committed in the repo, so judges can open it without running anything.
-- A read-only MCP server (`relate serve --mcp stdio --read-only`) lets coding agents query the graph safely.
+The importer uses Python's standard library to read the SQLite catalog, and Relate's embedded engine through the `relate-db` package, so it runs on Windows, macOS and Linux. It creates constraints before loading anything and writes with `MERGE` on keys, which means you can run it twice and nothing changes.
+
+The store is a single `.rl` file committed to the repo, so you can open it with the Relate CLI without running the importer. There's also a read-only MCP server config (`relate serve --mcp stdio --read-only`) for coding agents, and a browser demo that runs the same graph in Relate's WebAssembly build.
 
 ## Challenges
 
-Small integer columns fit almost any key. A column with the values 1, 2 and 6 is "contained" in nine different tables. We cap the confidence of value-only matches, scale it by the number of distinct values checked, and break ties toward the smallest key that holds every value.
+Small integer columns fit almost any key. A column holding 1, 2 and 6 is "contained" in nine different tables' keys. I capped the confidence of matches that rely on values alone, scaled it by how many distinct values were checked, and broke ties toward the smallest key that holds all the values. That's why the two misses ended up as low-confidence review items instead of wrong guesses.
 
 ## What's next
 
