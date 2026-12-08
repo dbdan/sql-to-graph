@@ -15,6 +15,8 @@ Every database team inherits a schema nobody documented. Columns like `cust_no` 
 
 What connects to what: `Invoice -[:CUSTOMER]-> Customer`, `InvoiceLine -[:INVOICE]-> Invoice`, `InvoiceLine -[:TRACK]-> Track -[:ALBUM]-> Album -[:ARTIST]-> Artist`, and `Playlist -[:PLAYLIST_TRACK]-> Track`. In the schema layer, `SqlColumn -[:INFERRED_REFERENCES]-> SqlColumn` links each column to the key it points at.
 
+Agents can ask the graph how to join two tables. Relate finds the shortest path over declared and inferred keys and returns SQL with the legacy column names, so it runs on a database that never declared those keys.
+
 We measured it. We took the Chinook database, removed every declared foreign key, and renamed five columns the way legacy systems do. It recovered **9 of 11** keys with **0 false positives**. The two misses are listed for review, with the reason.
 
 ## How we built it

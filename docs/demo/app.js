@@ -543,6 +543,7 @@ const QUESTIONS = {
   "03-needs-review": { stack: 0, q: "What should a person check first?" },
   "04-customer-genres": { stack: 1, q: "Which genres does each country spend on?" },
   "05-delete-impact": { stack: 1, q: "What depends on customer 5?" },
+  "06-join-path": { stack: 1, q: "How do I join Customer to Genre?" },
   "AGENTS.md": { stack: 1, q: "Which tables depend on Track?" },
 };
 const STACKS = ["Understand the schema", "Use the graph"];

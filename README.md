@@ -55,6 +55,7 @@ If you rebuild the store or change a query, refresh the page's data with `python
 (:SqlColumn)-[:REFERENCES]->(:SqlColumn)             declared in the schema
 (:SqlColumn)-[:INFERRED_REFERENCES]->(:SqlColumn)    inferred, confidence >= 0.8, with evidence
 (:SqlColumn)-[:CANDIDATE_REFERENCES]->(:SqlColumn)   inferred, below the threshold, for review
+(:SqlTable)-[:JOINS_TO]->(:SqlTable)                 one per usable key, with the columns to join on
 
 (:Invoice)-[:CUSTOMER]->(:Customer)                  one node per row, labelled by table
 (:Track)-[:ALBUM]->(:Album)-[:ARTIST]->(:Artist)     one relationship per key value
@@ -75,7 +76,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[test]"             # installs relate-db 1.5.0
 ```
 
-**First result, about 5 seconds:** rebuild both stores and run the five showcase queries.
+**First result, about 5 seconds:** rebuild both stores and run the six showcase queries.
 
 ```bash
 ./demo.sh                            # Windows: powershell -ExecutionPolicy Bypass -File demo.ps1
@@ -107,7 +108,7 @@ relate --database stores/chinook-legacy.rl --read-only \
 
 **Tests:** `pytest` checks that inference on the legacy copy recovers at least 9 known keys with no false positives.
 
-## The five showcase queries
+## The showcase queries
 
 | File | Question |
 | --- | --- |
@@ -116,8 +117,40 @@ relate --database stores/chinook-legacy.rl --read-only \
 | `queries/03-needs-review.cypher` | What should a person check before trusting the graph? |
 | `queries/04-customer-genres.cypher` | Which genres does each country spend on? This takes four joins across five tables in SQL and one path here. It gives the same answer on the legacy copy, where no key was ever declared. |
 | `queries/05-delete-impact.cypher` | Before deleting a customer, which rows depend on it, at each hop? |
+| `queries/06-join-path.cypher` | How do I join Customer to Genre? The shortest path over declared and inferred keys. |
 
 Run any of them with `python -m sql_to_graph.query STORE FILE`.
+
+## Ask how to join two tables
+
+An agent writing SQL against a legacy database has to know which columns to join on. In the legacy copy that knowledge exists nowhere in the database: `cust_no` and `trk_id` are keys only in practice. The graph knows, so it can answer:
+
+```bash
+sql-to-graph-joinpath stores/chinook-legacy.rl Customer Genre --check data/chinook-legacy.sqlite
+```
+
+```
+Customer -> Invoice -> InvoiceLine -> Track -> Genre
+4 joins, 4 on inferred keys, weakest link 0.80
+
+SELECT *
+FROM "Customer" AS t0
+  -- Invoice.cust_no -> Customer.CustomerId: inferred, confidence 0.90
+JOIN "Invoice" AS t1 ON t1."cust_no" = t0."CustomerId"
+  -- InvoiceLine.inv_no -> Invoice.InvoiceId: inferred, confidence 0.90
+JOIN "InvoiceLine" AS t2 ON t2."inv_no" = t1."InvoiceId"
+  -- InvoiceLine.trk_id -> Track.TrackId: inferred, confidence 0.80
+JOIN "Track" AS t3 ON t2."trk_id" = t3."TrackId"
+  -- Track.GenreId -> Genre.GenreId: inferred, confidence 1.00
+JOIN "Genre" AS t4 ON t3."GenreId" = t4."GenreId";
+
+checked on data/chinook-legacy.sqlite: 2240 rows
+```
+
+- **The graph does the search.** Relate runs `allShortestPaths` over `(:SqlTable)-[:JOINS_TO]->(:SqlTable)`, which holds declared and inferred keys alike. Among the shortest paths it picks the one whose weakest link has the highest confidence.
+- **The SQL uses the legacy names**, so it runs as written. `--check` runs it against the SQLite file. A test asserts it returns the same 2,240 rows as the original schema.
+- **It won't invent a link.** On the legacy copy, `Customer` to `Employee` has no path, because `SupportRepId` was only a review candidate. The command says so and points at the candidate.
+- **Agents** can call it with `--json`, or run `queries/06-join-path.cypher` over MCP.
 
 ## How inference works
 
