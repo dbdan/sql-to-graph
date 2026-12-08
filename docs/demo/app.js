@@ -1,6 +1,6 @@
 // The guided demo. Every fact on the right comes from a Cypher query against Relate running in the worker.
 import { Engine } from "./engine.js";
-import { el, fmtInt, fmtNum, fmtMs, resultTable, showValue, reducedMotion } from "./util.js";
+import { el, fmtInt, fmtNum, fmtMs, resultTable, scrollHints, showValue, reducedMotion } from "./util.js";
 import { renderSchema, drawIn, looksLikeKey } from "./schema.js";
 import { cleanCypher } from "./replay.js";
 import { buildModel, planTrace } from "./analyse.js";
@@ -202,11 +202,26 @@ function showStep(n) {
   cleanup(); cleanup = () => {};
   const my = ++token;
   stageView.replaceChildren();
-  if (!STEPS[n]) return;   // step 0 is static HTML in the page
+  if (n === 8) fillTakeaway();
+  if (!STEPS[n]) return;   // steps 0 and 8 are static HTML in the page
   stageView.dataset.step = n;
   const title = document.querySelector(`#steps .step[data-step="${n}"] .title`);
   stageView.append(el("p", { class: "eyebrow" }, `Step ${n} of ${Object.keys(STEPS).length}` + (title ? ` · ${title.textContent}` : "")));
   STEPS[n](my);
+}
+
+/** Step 8's numbers: the same scoring as step 4 and the same counts as the status chip. */
+function fillTakeaway() {
+  const s = scoreAgainstKey();
+  const v = {
+    recovered: fmtInt(s.recovered), expected: fmtInt(s.expected), false_positives: fmtInt(s.falsePositives.length),
+    review: fmtInt(s.review.length), missed: fmtInt(s.missed.length),
+    nodes: fmtInt(S.facts.nodes), rels: fmtInt(S.facts.rels), load: `${(S.facts.loadMs / 1000).toFixed(1)} s`,
+  };
+  for (const node of document.querySelectorAll("#stage-takeaway [data-stat]")) node.textContent = v[node.dataset.stat];
+  document.getElementById("tk-note").textContent =
+    "Measured in this tab just now. The scoring is step 4's, and the counts and load time match the status chip.";
+  document.getElementById("stage-takeaway").classList.add("live");
 }
 
 function step1() {
@@ -361,7 +376,7 @@ function step4(my) {
     el("div", { class: "score good" }, el("div", { class: "n", "data-field": "recovered" }, fmtInt(s.recovered), el("small", {}, ` of ${fmtInt(s.expected)}`)), el("div", { class: "l" }, "real keys recovered")),
     el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "false positives")),
     el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "left for review")),
-    legend(["inferred", "candidate", "missed"]));
+    el("div", { class: "score key" }, legend(["inferred", "candidate", "missed"])));
   stageView.append(
     caption(`Recovered ${fmtInt(s.recovered)} of ${fmtInt(s.expected)} keys, with ${plural(s.falsePositives.length, "false positive")}.`,
       `${S.meta.answer_key_file} holds the keys from the original schema, and the page checks the inferred links against it.`),
@@ -393,6 +408,7 @@ async function step5(my) {
   const relTypes = path.slice(1).map((t, i) => links.find(l => onPath(l) && [l.from[0], l.to[0]].sort().join() === [path[i], t].sort().join())).filter(Boolean).map(l => l.data.graph_rel_type);
   const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links, view: [46, 227, 1184, 283], height: "clamp(180px, 28vh, 290px)", aria: "The path from Customer to Genre" });
   const results = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
+  const meta5 = el("span", { class: "result-meta", "data-field": "meta" });
   const sql = sqlFromComments(q.text);
   stageView.append(
     caption(`A path through ${path.length} tables.`,
@@ -402,18 +418,18 @@ async function step5(my) {
       el("div", {},
         el("div", {}, el("p", { class: "codebox-title" }, `SQL (from the comment in ${q.file})`), el("pre", { class: "codebox" }, tint(sql))),
         el("div", {}, el("p", { class: "codebox-title" }, "Cypher"), el("pre", { class: "codebox" }, tint(q.cypher)))),
-      el("div", {}, el("p", { class: "codebox-title" }, "Result, run in your browser"), results)));
+      el("div", {}, el("div", { class: "codebox-title row" }, el("span", {}, "Result, run in your browser"), meta5), results)));
   const r = g.render();
   // The path lights hop by hop, as the pattern reads, then the result appears.
   const tracer = makeTracer(r, g.svg);
   cleanup = () => tracer.clear();
   const res = await engine.query(q.cypher);
   if (my !== token) return;
-  const meta = el("p", { class: "result-meta", "data-field": "meta" }, `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}`);
-  if (res.error) { results.replaceChildren(el("div", { class: "errbox" }, el("pre", {}, res.error)), meta); return; }
+  meta5.textContent = `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}`;
+  if (res.error) { results.replaceChildren(el("div", { class: "errbox" }, el("pre", {}, res.error))); return; }
   const table = resultTable(res, { compact: true });
   table.classList.add("rows-pending");
-  results.replaceChildren(table, meta);
+  results.replaceChildren(scrollHints(table));
   tracer.play(planTrace(q.cypher, model(), res), { onSettle: () => revealRows(table) });
 }
 
@@ -429,7 +445,7 @@ async function step6(my) {
   const idm = /CustomerId:\s*(\d+)/.exec(q.cypher);
   const id = idm ? Number(idm[1]) : 5;
   const graphBox = el("div", { class: "graph-wrap" }, el("p", { class: "result-meta" }, "Running the query…"));
-  const side = el("div", {}, el("p", { class: "result-meta" }, "Running the query…"));
+  const side = el("div", { class: "s6-side" }, el("p", { class: "result-meta" }, "Running the query…"));
   const head = el("div", {});
   stageView.append(head, el("div", { class: "rowgraph" }, graphBox, side));
   head.append(caption(`Before you delete customer ${id}`, "Reading its dependent rows from the graph…"));
@@ -448,10 +464,13 @@ async function step6(my) {
     summary.error ? null : summary.rows.map(r => [`Hop ${r.hops}: ${r.table}`, fmtInt(r.rows)])));
   drawRowGraph(graphBox, center, rows, id);
   side.replaceChildren(
-    el("p", { class: "codebox-title" }, q.file),
-    summary.error ? el("div", { class: "errbox" }, el("pre", {}, summary.error)) : resultTable(summary, { compact: true }),
-    el("p", { class: "result-meta", "data-field": "meta" }, `${plural(summary.rows.length, "row")} in ${fmtMs(summary.ms)}`),
-    el("pre", { class: "codebox", style: "margin-top: 12px" }, tint(q.cypher)));
+    el("div", { class: "s6-block" },
+      el("div", { class: "codebox-title row" }, el("span", {}, "Result, run in your browser"),
+        el("span", { class: "result-meta", "data-field": "meta" }, `${plural(summary.rows.length, "row")} in ${fmtMs(summary.ms)}`)),
+      summary.error ? el("div", { class: "errbox" }, el("pre", {}, summary.error)) : scrollHints(resultTable(summary, { compact: true }))),
+    el("div", { class: "s6-block" },
+      el("p", { class: "codebox-title" }, q.file),
+      el("pre", { class: "codebox" }, tint(q.cypher))));
 }
 
 function drawRowGraph(box, center, rows, id) {
@@ -587,23 +606,28 @@ function step7(my) {
     consoleState.text = first.cypher; consoleState.preset = first.key;
   }
 
-  const ta = el("textarea", { class: "editor", spellcheck: "false", "aria-label": "Cypher query", "aria-keyshortcuts": "Control+Enter Meta+Enter", rows: 5 });
+  const ta = el("textarea", { class: "editor", id: "s7-cypher", spellcheck: "false", "aria-label": "Cypher query", "aria-keyshortcuts": "Control+Enter Meta+Enter", rows: 5 });
   ta.value = consoleState.text;
   const runBtn = el("button", { class: "btn primary", type: "button", title: "Ctrl+Enter or Cmd+Enter" }, "Run");
   const resetBtn = el("button", { class: "btn", type: "button" }, "Reset graph");
-  const meta = el("span", { class: "note", "data-field": "meta", "aria-live": "polite" }, "");
+  const replayBtn = el("button", { class: "btn", type: "button", hidden: true }, "Replay");
+  const meta = el("span", { class: "meta-chip", "data-field": "meta", "aria-live": "polite" }, "");
   const srcNote = el("span", { class: "src-note", "data-field": "src" }, "");
-  const showSrc = () => { const p = presets.find(x => x.key === consoleState.preset); srcNote.textContent = p ? "Query: " + p.src : "Your own query"; };
+  const showSrc = () => { const p = presets.find(x => x.key === consoleState.preset); srcNote.textContent = p ? p.src : "your own query"; };
   const out = el("div", { class: "console-out" });
   const capText = el("span", { class: "trace-text", "data-field": "trace" });
-  const replayBtn = el("button", { class: "btn small", type: "button", hidden: true }, "Replay");
-  const cap = el("div", { class: "trace-cap" }, capText, replayBtn);
+  const cap = el("p", { class: "trace-cap", hidden: true }, capText);
+  // The editor scrolls inside its box: a fade at the bottom edge says there is more.
+  const edBox = el("div", { class: "editor-box" }, ta);
+  const edFade = () => edBox.classList.toggle("more", ta.scrollHeight - ta.scrollTop - ta.clientHeight > 2);
+  ta.addEventListener("scroll", edFade);
 
   const cards = presets.map(p => {
     const b = el("button", { class: "qcard", type: "button", "aria-pressed": String(p.key === consoleState.preset), "data-preset": p.key, title: p.src },
       el("span", { class: "q" }, p.q));
     b.addEventListener("click", () => {
       ta.value = p.cypher; consoleState.text = ta.value; consoleState.preset = p.key;
+      ta.scrollTop = 0; edFade();
       markSelected();
       run();
       // On narrow screens the picture can be below the fold: bring it into view.
@@ -617,26 +641,27 @@ function step7(my) {
     STACKS.map((title, si) => {
       const id = "qstack-" + si;
       return el("section", { class: "qstack", "aria-labelledby": id },
-        el("h3", { id }, title),
+        el("h3", { class: "s7-label", id }, title),
         el("div", { class: "qlist" }, cards.filter((_, i) => presets[i].stack === si)));
     }));
 
   const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links: step7Links(), traceable: true, inert: true, pad: 8,
     aria: "Schema graph. After each run it highlights the tables, columns and links the query touched." });
-  // Questions and the editor share the top row; the picture gets the middle row with the run
-  // controls beside it; the results take the rest of the height.
+  // One grid: the two question stacks and the editor in three equal columns, then the run
+  // toolbar (with the words that say what is lit), the picture and the results, all full width.
   const s7 = el("div", { class: "s7" },
-    el("div", { class: "s7-top" }, stacks, el("div", { class: "s7-editor" }, ta)),
-    el("div", { class: "s7-mid" },
-      el("div", { class: "s7-graph" }, g.wrap),
-      el("div", { class: "s7-side" },
-        el("div", { class: "runbar" }, runBtn, resetBtn),
-        el("span", { class: "note keys" }, "Ctrl+Enter or Cmd+Enter runs"),
-        meta, srcNote, cap)),
+    el("div", { class: "s7-top" }, stacks,
+      el("section", { class: "s7-editor", "aria-labelledby": "s7-ed-label" },
+        el("h3", { class: "s7-label", id: "s7-ed-label" }, el("label", { for: "s7-cypher" }, "Cypher"), srcNote,
+          el("span", { class: "note keys" }, "Ctrl+Enter or Cmd+Enter runs")),
+        edBox)),
+    el("div", { class: "runbar" }, runBtn, resetBtn, replayBtn, meta, cap),
+    el("div", { class: "s7-graph" }, g.wrap),
     el("div", { class: "s7-results" }, out));
 
   ta.addEventListener("input", () => {
     consoleState.text = ta.value;
+    edFade();
     const p = presets.find(x => x.key === consoleState.preset);
     if (p && ta.value !== p.cypher) { consoleState.preset = null; markSelected(); }
   });
@@ -652,7 +677,7 @@ function step7(my) {
   resetBtn.addEventListener("click", async () => {
     seq++;
     resetBtn.disabled = runBtn.disabled = true;
-    tracer.clear(); plan = null; cap.hidden = true;
+    tracer.clear(); plan = null; cap.hidden = true; replayBtn.hidden = true;
     meta.textContent = "Reloading the graph…";
     try {
       const fresh = await loadGraph();
@@ -680,7 +705,7 @@ function step7(my) {
   }
   function renderResult(res, animate) {
     if (res.error) {
-      tracer.clear(); plan = null; cap.hidden = true;
+      tracer.clear(); plan = null; cap.hidden = true; replayBtn.hidden = true;
       out.replaceChildren(el("div", { class: "errbox", role: "alert" }, el("p", {}, "The engine returned an error:"), el("pre", { "data-field": "error" }, res.error)));
       meta.textContent = `Error after ${fmtMs(res.ms)}`;
       return;
@@ -690,13 +715,14 @@ function step7(my) {
       ["relationships_deleted", "relationship", "deleted"], ["properties_set", "property", "set", "properties"]]
       .filter(([k]) => st[k]).map(([k, one, verb, many]) => `${plural(st[k], one, many)} ${verb}`);
     const table = res.columns.length ? el("div", { class: "console-results table-wrap" }, resultTable(res).firstChild) : null;
-    out.replaceChildren(table || el("p", { class: "result-meta" }, "No rows returned."));
+    out.replaceChildren(table ? scrollHints(table) : el("p", { class: "result-meta" }, "No rows returned."));
     meta.textContent = `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}` + (res.rows.length > 500 ? ", first 500 shown" : "") + (writes.length ? ` · ${writes.join(", ")}` : "");
     plan = planTrace(consoleState.ran, model(), res);
     const moving = animate && plan.mapped && plan.steps.length > 0 && !reducedMotion();
     cap.hidden = false;
     cap.classList.toggle("quiet", !plan.mapped);
     capText.textContent = traceCaption(plan, res, moving);
+    cap.title = capText.textContent;   // the line is clamped to two lines where the toolbar is narrow
     replayBtn.hidden = !(plan.mapped && plan.steps.length > 0) || reducedMotion();
     if (moving && table) table.classList.add("rows-pending");
     if (!moving) tracer.settle(plan);
@@ -713,25 +739,23 @@ function step7(my) {
   drawGraph();
   showSrc();
 
-  // Fit the step to the pane: the picture as large as it can be while the first result rows
-  // (six on a tall screen, four on a short one) still show below it without scrolling.
+  // Fit the step to the pane: the picture as tall as it can be while the first result rows
+  // (six on a tall screen, four or three on a shorter one) still show below it without scrolling.
+  // The picture's frame spans the full width, so its edges line up with the rows above and below.
   const stage = stageView.parentElement;
-  const mid = s7.querySelector(".s7-mid");
   const fit = () => {
-    const wide = getComputedStyle(mid).gridTemplateColumns.split(" ").length > 1;
-    if (innerWidth <= 900 || !wide) { s7.style.height = ""; g.wrap.style.width = g.wrap.style.height = ""; return; }
+    edFade();
+    if (innerWidth <= 900 || s7.clientWidth <= 860) { s7.style.height = ""; g.wrap.style.height = ""; return; }
     const cs = getComputedStyle(stage);
     const avail = Math.floor(stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (s7.offsetTop - stageView.offsetTop));
     const gap = parseFloat(getComputedStyle(s7).rowGap) || 0;
-    const rows = innerHeight >= 860 ? 6 : 4;
-    const results = 32 + rows * 34 + 2;   // header and rows as style.css draws them
+    const rows = innerHeight >= 1000 ? 6 : innerHeight >= 800 ? 4 : 3;
+    const results = 33 + rows * 33 + 2;   // header and rows as style.css draws them
     const vb = (g.svg.getAttribute("viewBox") || "0 0 1217 506").split(/\s+/).map(Number);
     const aspect = vb[2] / vb[3];
-    const side = 210 + (parseFloat(getComputedStyle(mid).columnGap) || 0);
-    let h = Math.max(200, avail - s7.querySelector(".s7-top").offsetHeight - results - 2 * gap);
-    let w = h * aspect;
-    if (w > mid.clientWidth - side) { w = mid.clientWidth - side; h = w / aspect; }
-    g.wrap.style.width = Math.floor(w + 2) + "px";
+    const fixed = s7.querySelector(".s7-top").offsetHeight + s7.querySelector(".runbar").offsetHeight + 3 * gap;
+    let h = Math.max(200, avail - fixed - results);
+    h = Math.min(h, g.wrap.clientWidth / aspect);
     g.wrap.style.height = Math.floor(h + 2) + "px";
     s7.style.height = Math.max(520, avail) + "px";
   };

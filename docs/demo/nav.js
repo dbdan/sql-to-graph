@@ -1,5 +1,5 @@
 // Step navigation. A classic script, so the step list works even where modules or WebAssembly do not.
-// Step 0 is static HTML in the page, so it shows at once; steps 1 to 7 wait for the engine.
+// Steps 0 and 8 are static HTML in the page, so they show at once; steps 1 to 7 wait for the engine.
 (function () {
   var steps = Array.prototype.slice.call(document.querySelectorAll("#steps .step"));
   var first = +steps[0].dataset.step, last = +steps[steps.length - 1].dataset.step;
@@ -8,13 +8,14 @@
   var listeners = [];
   var $ = function (id) { return document.getElementById(id); };
 
-  /** Which stage panel shows: step 0's static panel, or the engine's loading, error or view panel. */
+  /** Which stage panel shows: a static panel (steps 0 and 8), or the engine's loading, error or view panel. */
+  var STATIC = { 0: "stage-connect", 8: "stage-takeaway" };
   function panes() {
-    var zero = current === first;
-    $("stage-connect").hidden = !zero;
-    $("stage-loading").hidden = zero || engine !== "loading";
-    $("stage-fatal").hidden = zero || engine !== "fatal";
-    $("stage-view").hidden = zero || engine !== "ready";
+    var still = STATIC.hasOwnProperty(current);
+    Object.keys(STATIC).forEach(function (k) { $(STATIC[k]).hidden = +k !== current; });
+    $("stage-loading").hidden = still || engine !== "loading";
+    $("stage-fatal").hidden = still || engine !== "fatal";
+    $("stage-view").hidden = still || engine !== "ready";
   }
 
   function go(n, opts) {
@@ -41,6 +42,8 @@
   });
   $("prev").addEventListener("click", function () { go(current - 1); });
   $("next").addEventListener("click", function () { go(current + 1); });
+  var ask = $("tk-ask");
+  if (ask) ask.addEventListener("click", function () { go(7); $("steps").querySelector('[data-step="7"] .step-head').focus(); });
   document.addEventListener("keydown", function (e) {
     var t = e.target;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -53,7 +56,7 @@
     go: go,
     current: function () { return current; },
     onChange: function (f) { listeners.push(f); if (current !== null) f(current); },
-    /** The engine has loaded: steps 1 to 7 can draw. */
+    /** The engine has loaded: steps 1 to 7 can draw, and step 8 can fill in its numbers. */
     ready: function () { engine = "ready"; panes(); }
   };
   window.demoFatal = function (reason) {
@@ -61,6 +64,8 @@
     panes();
     if (reason) $("fatal-reason").textContent =
       reason + " This page runs the Relate engine in a Web Worker with WebAssembly, so it must be served over http.";
+    var note = $("tk-note");
+    if (note) note.textContent = "Relate is not running here, so these stay empty. Serve the page over http to see them.";
     var s = $("status-text");
     if (s) s.textContent = "Relate is not running";
     $("status").classList.add("bad");
