@@ -3,6 +3,8 @@ import { Engine } from "./engine.js";
 import { el, fmtInt, fmtNum, fmtMs, resultTable, showValue, reducedMotion } from "./util.js";
 import { renderSchema, drawIn, looksLikeKey } from "./schema.js";
 import { cleanCypher } from "./replay.js";
+import { buildModel, planTrace } from "./analyse.js";
+import { makeTracer } from "./trace.js";
 
 const engine = new Engine();
 const stageView = document.getElementById("stage-view");
@@ -13,7 +15,7 @@ const statusText = document.getElementById("status-text");
 let S = null;               // everything read from the graph at load time
 let token = 0;              // bumps on every step render, so late answers are dropped
 let cleanup = () => {};
-let consoleState = { text: null, preset: null, result: null };
+let consoleState = { text: null, preset: null, result: null, ran: null };
 
 const Q = {
   version: "CALL dbms.components() YIELD name, versions RETURN name, versions",
@@ -34,6 +36,7 @@ const Q = {
     + "RETURN length(p) AS hops, labels(dep)[0] AS label, id(dep) AS id, id(nodes(p)[-2]) AS parent, "
     + "type(last(relationships(p))) AS via, properties(dep) AS props ORDER BY hops, id",
   customer: "MATCH (c:Customer {CustomerId: $id}) RETURN id(c) AS id, properties(c) AS props",
+  relEnds: "MATCH (a)-[r]->(b) RETURN DISTINCT type(r) AS type, labels(a)[0] AS from, labels(b)[0] AS to",
 };
 
 const KIND = { INFERRED_REFERENCES: "inferred", CANDIDATE_REFERENCES: "candidate", REFERENCES: "declared" };
@@ -59,13 +62,17 @@ async function loadGraph() {
   const tables = await engine.rows(Q.tables);
   const columns = await engine.rows(Q.columns);
   const links = await engine.rows(Q.links);
+  const relEnds = await engine.rows(Q.relEnds);
   for (const t of tables) t.columns = columns.filter(c => c.table === t.name);
   const facts = { version: relate ? relate.versions[0] : "", nodes, rels, loadMs: info.wallMs, db, store: info.store };
   statusText.textContent = `Relate ${facts.version} running in your browser · ${fmtInt(nodes)} nodes · `
     + `${fmtInt(rels)} relationships · loaded in ${(info.wallMs / 1000).toFixed(1)} s`;
   statusChip.classList.add("ok");
-  return { facts, tables, columns, links };
+  return { facts, tables, columns, links, relEnds, model: null };
 }
+
+/** What the query analyser needs, read from the live graph at load time. */
+const model = () => S.model || (S.model = buildModel(S));
 
 async function start() {
   try {
@@ -75,7 +82,7 @@ async function start() {
     stageLoading.hidden = true;
     stageView.hidden = false;
     window.demoNav.onChange(showStep);
-    window.__demo = { engine, state: () => S, ready: true };
+    window.__demo = { engine, state: () => S, ready: true, plan: (cypher, res) => planTrace(cleanCypher(cypher), model(), res) };
   } catch (e) {
     console.warn("sql-to-graph demo:", e);
     window.demoFatal("The Relate engine did not start (" + e.message + ").");
@@ -398,14 +405,24 @@ async function step5(my) {
         el("div", {}, el("p", { class: "codebox-title" }, "Cypher: one path"), el("pre", { class: "codebox" }, tint(q.cypher)))),
       el("div", {}, el("p", { class: "codebox-title" }, "Result, run in your browser"), results)));
   const r = g.render();
-  const on = o => onPath(o.link);
-  setLinkState(r, on, "onpath");
-  setLinkState(r, o => !on(o), "dim");
-  for (const c of r.cards) { c.classList.toggle("onpath", path.includes(c.dataset.table)); c.classList.toggle("dim", !path.includes(c.dataset.table)); }
+  // The path lights hop by hop, as the pattern reads, then the result appears.
+  const tracer = makeTracer(r, g.svg);
+  cleanup = () => tracer.clear();
   const res = await engine.query(q.cypher);
   if (my !== token) return;
-  results.replaceChildren(res.error ? el("div", { class: "errbox" }, el("pre", {}, res.error)) : resultTable(res, { compact: true }),
-    el("p", { class: "result-meta", "data-field": "meta" }, `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}`));
+  const meta = el("p", { class: "result-meta", "data-field": "meta" }, `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}`);
+  if (res.error) { results.replaceChildren(el("div", { class: "errbox" }, el("pre", {}, res.error)), meta); return; }
+  const table = resultTable(res, { compact: true });
+  table.classList.add("rows-pending");
+  results.replaceChildren(table, meta);
+  tracer.play(planTrace(q.cypher, model(), res), { onSettle: () => revealRows(table) });
+}
+
+/** Fade result rows in, one after another. */
+function revealRows(wrap) {
+  wrap.querySelectorAll("tbody tr").forEach((tr, i) => tr.style.setProperty("--i", Math.min(i, 14)));
+  wrap.classList.remove("rows-pending");
+  wrap.classList.add("rows-in");
 }
 
 async function step6(my) {
@@ -519,54 +536,141 @@ function drawRowGraph(box, center, rows, id) {
   }
 }
 
+// Step 7's questions, keyed by query file. The wording says what each query returns.
+const QUESTIONS = {
+  "01-schema-map": { stack: 0, q: "How do the tables connect?" },
+  "02-inferred-keys-with-evidence": { stack: 0, q: "Which keys were inferred, and on what evidence?" },
+  "03-needs-review": { stack: 0, q: "What should a person check first?" },
+  "04-customer-genres": { stack: 1, q: "Which genres does each country spend on?" },
+  "05-delete-impact": { stack: 1, q: "What depends on customer 5?" },
+  "AGENTS.md": { stack: 1, q: "Which tables depend on Track?" },
+};
+const STACKS = ["Understand the schema", "Use the graph"];
+
+function step7Links() {
+  return graphLinks({ withCandidates: true }).map(l => ({
+    ...l, label: null,
+    aria: `${l.from.join(".")} to ${l.to.join(".")}, ${l.kind}${l.data ? ", becomes " + l.data.graph_rel_type : ""}`,
+  }));
+}
+
+/** The words under the picture: what is highlighted, and that it is slowed down. */
+function traceCaption(plan, res, animated) {
+  if (!plan.mapped) return "Nothing in this query maps onto the schema picture, so nothing is highlighted.";
+  const kinds = [];
+  if (plan.final.cards.size) kinds.push("tables");
+  if (plan.final.cols.size) kinds.push("columns");
+  if (plan.final.links.size) kinds.push("links");
+  const what = kinds.length > 1 ? kinds.slice(0, -1).join(", ") + " and " + kinds.at(-1) : kinds[0];
+  let text = plan.resultOnly
+    ? `Highlighted: the ${what} named in the result.`
+    : `Highlighted: the ${what} this query's pattern names`
+      + (plan.hopsFromResult ? ", with the hops read from its result" : "")
+      + (plan.tiered ? ". The ones its result names are strongest." : ".");
+  text += animated ? ` Slowed down so you can see it; the query took ${fmtMs(res.ms)}.` : ` The query took ${fmtMs(res.ms)}.`;
+  return text;
+}
+
 function step7(my) {
   const presets = [
-    ...S.queries.queries.map(q => ({ name: q.file.replace(/^queries\//, "").replace(/\.cypher$/, ""), title: (q.text.split("\n")[0] || "").replace(/^\/\/\s*/, ""), cypher: q.cypher })),
-    ...S.queries.extra.map(x => ({ name: x.title, title: `From ${x.file}`, cypher: x.cypher })),
+    ...S.queries.queries.map(q => {
+      const key = q.file.replace(/^queries\//, "").replace(/\.cypher$/, "");
+      return { key, src: q.file.replace(/^queries\//, ""), cypher: q.cypher, fallback: (q.text.split("\n")[0] || "").replace(/^\/\/\s*/, "") };
+    }),
+    ...S.queries.extra.map(x => ({ key: x.file, src: `from ${x.file}`, cypher: x.cypher, fallback: x.title })),
   ];
-  if (consoleState.text === null) { consoleState.text = presets[0].cypher; consoleState.preset = presets[0].name; }
+  for (const p of presets) Object.assign(p, QUESTIONS[p.key] || { stack: 1, q: p.fallback });
+  if (consoleState.text === null) { consoleState.text = presets[0].cypher; consoleState.preset = presets[0].key; }
+
   const ta = el("textarea", { class: "editor", spellcheck: "false", "aria-label": "Cypher query", rows: 8 });
   ta.value = consoleState.text;
   const runBtn = el("button", { class: "btn primary", type: "button" }, "Run");
   const resetBtn = el("button", { class: "btn", type: "button" }, "Reset graph");
   const meta = el("span", { class: "note", "data-field": "meta", "aria-live": "polite" }, "");
   const out = el("div", { class: "console-out" });
-  const presetBtns = presets.map(p => el("button", { class: "btn small", type: "button", title: p.title, "aria-pressed": String(p.name === consoleState.preset) }, p.name));
-  presetBtns.forEach((b, i) => b.addEventListener("click", () => {
-    ta.value = presets[i].cypher; consoleState.text = ta.value; consoleState.preset = presets[i].name;
-    presetBtns.forEach((x, j) => x.setAttribute("aria-pressed", String(i === j)));
-    run();
-  }));
-  ta.addEventListener("input", () => { consoleState.text = ta.value; });
+  const capText = el("span", { class: "trace-text", "data-field": "trace" });
+  const replayBtn = el("button", { class: "btn small", type: "button", hidden: true }, "Replay");
+  const cap = el("div", { class: "trace-cap" }, capText, replayBtn);
+
+  const cards = presets.map(p => {
+    const b = el("button", { class: "qcard", type: "button", "aria-pressed": String(p.key === consoleState.preset), "data-preset": p.key },
+      el("span", { class: "q" }, p.q), el("span", { class: "src" }, p.src));
+    b.addEventListener("click", () => {
+      ta.value = p.cypher; consoleState.text = ta.value; consoleState.preset = p.key;
+      markSelected();
+      run();
+      // On narrow screens the picture can be below the fold: bring it into view.
+      const box = g.wrap.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > innerHeight) g.wrap.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    });
+    return b;
+  });
+  const markSelected = () => cards.forEach((b, i) => b.setAttribute("aria-pressed", String(presets[i].key === consoleState.preset)));
+  const stacks = el("div", { class: "qstacks", role: "group", "aria-label": "Example questions" },
+    STACKS.map((title, si) => {
+      const id = "qstack-" + si;
+      return el("section", { class: "qstack", "aria-labelledby": id },
+        el("h3", { id }, title),
+        el("div", { class: "qlist" }, cards.filter((_, i) => presets[i].stack === si)));
+    }));
+
+  const g = schemaBlock({ mode: "keys", keyCols: keyColumns(), links: step7Links(), traceable: true, inert: true,
+    aria: "Schema graph. After each run it highlights the tables, columns and links the query touched." });
+  const s7 = el("div", { class: "s7" },
+    stacks,
+    el("div", { class: "s7-work" },
+      el("div", { class: "s7-editor" },
+        ta,
+        el("div", { class: "runbar" }, runBtn, resetBtn, el("span", { class: "note" }, "Ctrl+Enter or Cmd+Enter runs"), meta)),
+      el("div", { class: "s7-graph" }, g.wrap, cap)),
+    el("div", { class: "s7-results" }, out));
+
+  ta.addEventListener("input", () => {
+    consoleState.text = ta.value;
+    const p = presets.find(x => x.key === consoleState.preset);
+    if (p && ta.value !== p.cypher) { consoleState.preset = null; markSelected(); }
+  });
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
   runBtn.addEventListener("click", () => run());
+  let tracer = null, plan = null, seq = 0;
+  replayBtn.addEventListener("click", () => {
+    if (!plan || !consoleState.result) return;
+    const table = out.querySelector(".table-wrap");
+    if (table) { table.classList.remove("rows-in"); table.classList.add("rows-pending"); }
+    tracer.play(plan, { onSettle: () => table && revealRows(table) });
+  });
   resetBtn.addEventListener("click", async () => {
+    seq++;
     resetBtn.disabled = runBtn.disabled = true;
+    tracer.clear(); plan = null; cap.hidden = true;
     meta.textContent = "Reloading the graph…";
     try {
-      const g = await loadGraph();
-      Object.assign(S, g);
+      const fresh = await loadGraph();
+      Object.assign(S, fresh);
+      if (my !== token) return;
+      drawGraph();
       meta.textContent = `Graph reloaded: ${fmtInt(S.facts.nodes)} nodes, ${fmtInt(S.facts.rels)} relationships.`;
     } catch (e) { window.demoFatal("The Relate engine did not restart (" + e.message + ")."); }
     resetBtn.disabled = runBtn.disabled = false;
   });
 
   async function run() {
-    const text = ta.value;
-    const cypher = cleanCypher(text);
+    const mine = ++seq;
+    const cypher = cleanCypher(ta.value);
     if (!cypher) { meta.textContent = "Type a Cypher statement first."; return; }
-    runBtn.disabled = true;
+    tracer.clear(); plan = null;
+    capText.textContent = ""; replayBtn.hidden = true;
     meta.textContent = "Running…";
     let res;
     try { res = await engine.query(cypher); }
     catch (e) { res = { error: "The engine stopped: " + e.message + ". Press Reset graph to start it again.", rows: [], columns: [], ms: 0 }; }
-    runBtn.disabled = false;
-    if (my !== token) return;
-    consoleState.result = res;
-    renderResult(res);
+    if (my !== token || mine !== seq) return;
+    consoleState.result = res; consoleState.ran = cypher;
+    renderResult(res, true);
   }
-  function renderResult(res) {
+  function renderResult(res, animate) {
     if (res.error) {
+      tracer.clear(); plan = null; cap.hidden = true;
       out.replaceChildren(el("div", { class: "errbox", role: "alert" }, el("p", {}, "The engine returned an error:"), el("pre", { "data-field": "error" }, res.error)));
       meta.textContent = `Error after ${fmtMs(res.ms)}`;
       return;
@@ -575,21 +679,51 @@ function step7(my) {
     const writes = [["nodes_created", "node", "created"], ["nodes_deleted", "node", "deleted"], ["relationships_created", "relationship", "created"],
       ["relationships_deleted", "relationship", "deleted"], ["properties_set", "property", "set", "properties"]]
       .filter(([k]) => st[k]).map(([k, one, verb, many]) => `${plural(st[k], one, many)} ${verb}`);
-    out.replaceChildren(res.columns.length ? el("div", { class: "console-results table-wrap" }, resultTable(res).firstChild) : el("p", { class: "result-meta" }, "No rows returned."));
+    const table = res.columns.length ? el("div", { class: "console-results table-wrap" }, resultTable(res).firstChild) : null;
+    out.replaceChildren(table || el("p", { class: "result-meta" }, "No rows returned."));
     meta.textContent = `${plural(res.rows.length, "row")} in ${fmtMs(res.ms)}` + (res.rows.length > 500 ? ", first 500 shown" : "") + (writes.length ? ` · ${writes.join(", ")}` : "");
+    plan = planTrace(consoleState.ran, model(), res);
+    const moving = animate && plan.mapped && plan.steps.length > 0 && !reducedMotion();
+    cap.hidden = false;
+    cap.classList.toggle("quiet", !plan.mapped);
+    capText.textContent = traceCaption(plan, res, moving);
+    replayBtn.hidden = !(plan.mapped && plan.steps.length > 0) || reducedMotion();
+    if (moving && table) table.classList.add("rows-pending");
+    if (!moving) tracer.settle(plan);
+    else tracer.play(plan, { onSettle: () => table && revealRows(table) });
+  }
+  function drawGraph() {
+    g.render();
+    tracer = makeTracer(g.r, g.svg);
   }
 
   stageView.append(
     caption("Ask the graph yourself", "This is your own copy of the graph, in this tab. Writes are allowed. Reset graph reloads it."),
-    el("div", { class: "presets", role: "group", "aria-label": "Example queries" }, presetBtns),
-    ta,
-    el("div", { class: "runbar" }, runBtn, resetBtn, el("span", { class: "note" }, "Ctrl+Enter or Cmd+Enter runs"), meta),
-    out,
+    s7,
     el("div", { class: "panel mcp" },
       el("h3", {}, "An agent gets the same graph"),
       el("p", {}, "Claude Code, or any MCP client, can query the committed store read-only. The repo's .mcp.json starts Relate's MCP server:"),
       el("pre", {}, tint(S.meta.mcp_json.trim()))));
-  if (consoleState.result) renderResult(consoleState.result); else run();
+  drawGraph();
+
+  // Fit the step to the pane, so questions, editor, picture and results show without scrolling.
+  const stage = stageView.parentElement;
+  const fit = () => {
+    const twoCols = getComputedStyle(s7.querySelector(".s7-work")).gridTemplateColumns.split(" ").length > 1;
+    if (innerWidth <= 900 || !twoCols) { s7.style.height = ""; return; }
+    const cs = getComputedStyle(stage);
+    const avail = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (s7.offsetTop - stageView.offsetTop);
+    s7.style.height = Math.max(560, Math.floor(avail)) + "px";
+  };
+  const ro = new ResizeObserver(fit);
+  ro.observe(stage);
+  fit();
+  cleanup = () => { ro.disconnect(); tracer.clear(); seq++; };
+
+  if (consoleState.result) {
+    consoleState.ran = consoleState.ran || cleanCypher(consoleState.text);
+    renderResult(consoleState.result, false);
+  } else run();
 }
 
 start();

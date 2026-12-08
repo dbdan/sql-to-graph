@@ -252,6 +252,7 @@ svg .mono { font-family: var(--mono); }
   filter: drop-shadow(0 1px 1.5px rgba(15, 28, 63, 0.08)) drop-shadow(0 6px 12px rgba(50, 64, 140, 0.10));
   transition: stroke 0.2s var(--ease), filter 0.2s var(--ease);
 }
+.card .head-fill { fill: var(--card-head); transition: fill 0.25s var(--ease); }
 .card .head-line { stroke: var(--border); stroke-width: 1; }
 .card .tname { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
 .card .rows { font-size: 15px; font-weight: 500; fill: var(--muted); }
@@ -386,10 +387,106 @@ table.result td { max-width: 560px; overflow-wrap: break-word; }
 .tip td { padding: 1px 8px 1px 0; vertical-align: top; }
 .tip td:first-child { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
 
-/* Step 7 */
-.presets { display: flex; flex-wrap: wrap; gap: 8px; }
-.presets .btn { font-family: var(--mono); font-size: 13px; font-weight: 500; box-shadow: none; }
-.presets .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); font-weight: 700; }
+/* Step 7: two stacks of questions, the editor beside the schema picture, results below. */
+.s7 {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(150px, 1fr); gap: 14px; min-height: 0;
+  container-type: inline-size;
+}
+.qstacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.qstack h3 {
+  margin: 0 0 6px; font-size: 12.5px; line-height: 1.2; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted);
+}
+.qlist { display: grid; gap: 6px; }
+.qcard {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%;
+  padding: 6px 38px 6px 14px; border-radius: 12px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.qcard .q { font-size: 15px; font-weight: 650; line-height: 1.28; letter-spacing: -0.005em; }
+.qcard .src { font: 12.5px/1.3 var(--mono); color: var(--faint); font-variant-ligatures: none; }
+/* A chevron on the right says a click runs it. */
+.qcard::after {
+  content: ""; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; margin-top: -4px;
+  border-top: 2px solid var(--border-strong); border-right: 2px solid var(--border-strong);
+  transform: rotate(45deg); transition: transform 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.qcard:hover { border-color: #aeb9cd; box-shadow: var(--shadow); }
+.qcard:hover::after { border-color: var(--accent); transform: translateX(3px) rotate(45deg); }
+.qcard:active { transform: translateY(1px); }
+.qcard:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 12px; }
+.qcard[aria-pressed="true"] {
+  background: var(--accent-tint); border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent), 0 1px 2px rgba(15, 28, 63, 0.06), 0 6px 16px -8px rgba(91, 52, 230, 0.45);
+}
+.qcard[aria-pressed="true"] .q { color: #3b1fb0; }
+.qcard[aria-pressed="true"] .src { color: var(--muted); }
+.qcard[aria-pressed="true"]::after { border-color: var(--accent); }
+
+.s7-work { display: grid; grid-template-columns: minmax(300px, 0.7fr) minmax(0, 1.3fr); gap: 16px; }
+.s7-editor { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.s7-editor textarea.editor { flex: 1 1 auto; min-height: 150px; resize: none; font-size: 13px; line-height: 1.5; padding: 10px 12px; }
+.s7-editor .runbar { gap: 6px 10px; }
+.s7-editor .runbar .note { font-size: 13.5px; }
+.s7-graph { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.s7-graph .graph-wrap { flex: 0 0 auto; height: clamp(220px, calc(100vh - 610px), 420px); min-height: 0; }
+.trace-cap { display: flex; align-items: center; gap: 4px 12px; min-height: 32px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.trace-cap[hidden] { display: none; }
+.trace-cap .trace-text { flex: 1; min-width: 0; }
+.trace-cap.quiet { color: var(--faint); }
+.trace-cap .btn.small { flex: none; padding: 5px 12px; font-size: 13px; }
+.s7-results { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.s7-results table.result td, .s7-results table.result th { padding: 5px 14px; }
+.s7-results .console-results { flex: 0 1 auto; min-height: 0; max-height: 100%; }
+@container (max-width: 860px) {
+  /* One column: the picture comes first, so a question's trace plays where it can be seen. */
+  .s7-work { grid-template-columns: minmax(0, 1fr); }
+  .s7-graph { order: -1; }
+  .s7-graph .graph-wrap { height: auto; aspect-ratio: 2.1 / 1; }
+  .s7-editor textarea.editor { min-height: 170px; }
+}
+@container (max-width: 560px) {
+  .qstacks { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The query's trace on the schema picture (trace.js). Untouched parts fade back. */
+.graph-wrap svg .colhit { fill: transparent; stroke: transparent; transition: fill 0.25s var(--ease), stroke 0.25s var(--ease); }
+.graph-wrap svg .colhit.lit { fill: var(--accent-tint); stroke: color-mix(in srgb, var(--accent) 55%, #ffffff); stroke-width: 1.2; }
+.graph-wrap svg .colhit.soft { fill: var(--panel-2); }
+.card text.col.lit { fill: var(--accent); font-weight: 700; }
+.card .pill { display: none; }
+.card .pill.on { display: inline; }
+.card .pill rect { fill: var(--accent); }
+.card .pill text { fill: #fff; font-size: 17px; font-weight: 600; }
+svg.traced .card, svg.traced .link { transition: opacity 0.35s var(--ease); }
+svg.traced .card { opacity: 0.26; }
+svg.traced .card.part { opacity: 0.9; }
+svg.traced .card.lit, svg.traced .card.soft { opacity: 1; }
+svg.traced .link { opacity: 0.1; }
+svg.traced .link.soft { opacity: 0.4; }
+svg.traced .link.lit { opacity: 1; }
+.card.lit rect.bg { stroke: var(--accent); stroke-width: 3.5; filter: drop-shadow(0 0 10px rgba(91, 52, 230, 0.28)) drop-shadow(0 6px 12px rgba(50, 64, 140, 0.12)); }
+.card.lit .head-fill { fill: var(--accent-tint); }
+.card.soft rect.bg { stroke: color-mix(in srgb, var(--accent) 40%, var(--border)); stroke-width: 2; }
+.card.reach rect.bg { animation: reach 0.55s var(--ease) both; }
+@keyframes reach {
+  from { stroke: var(--magenta); stroke-width: 16; stroke-opacity: 0.45; }
+  to { stroke: var(--accent); stroke-width: 3.5; stroke-opacity: 1; }
+}
+.link.lit path.line { stroke-width: 5; }
+.link.candidate.lit path.line { stroke: #3d4863; stroke-width: 3.5; opacity: 1; }
+.trace-glow { fill: none; stroke: var(--magenta); stroke-width: 18; stroke-opacity: 0.2; stroke-linecap: round; }
+.trace-dash { fill: none; stroke: var(--magenta); stroke-width: 6.5; stroke-linecap: round; }
+.trace-halo { fill: var(--magenta); fill-opacity: 0.25; }
+.trace-head { fill: var(--magenta); stroke: #fff; stroke-width: 4; }
+.trace-layer .fade { opacity: 0; transition: opacity 0.4s var(--ease); }
+.trace-layer { pointer-events: none; }
+
+/* Result rows wait for the picture, then fade in one after another. */
+.rows-pending tbody { display: none; }
+.rows-in tbody tr { animation: rowin 0.32s var(--ease) both; animation-delay: calc(var(--i, 0) * 32ms); }
+@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
 textarea.editor {
   width: 100%; min-height: 150px; resize: vertical; padding: 12px 14px; border-radius: 10px;
   background: var(--code-bg); color: var(--code-text); caret-color: #fff; border: 1px solid transparent;

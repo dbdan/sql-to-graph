@@ -50,7 +50,9 @@ function shownColumns(t, mode, keyCols) {
 /**
  * Render into an <svg>.
  * opts: mode ("rows" | "columns" | "keys"), links [{kind, from:[t,c], to:[t,c], label, aria, data}],
- *       keyCols Set("Table.col"), highlightKeyish, onLink(link, g), onTable(name, g), view [x,y,w,h], path [tables]
+ *       keyCols Set("Table.col"), highlightKeyish, onLink(link, g), onTable(name, g), view [x,y,w,h], path [tables],
+ *       traceable (adds a highlight row behind each column and a filter tag per card, for trace.js),
+ *       inert (links are pictures, not buttons)
  */
 export function renderSchema(svg, tables, opts) {
   const mode = opts.mode;
@@ -78,6 +80,8 @@ export function renderSchema(svg, tables, opts) {
   // Cards.
   const ports = {};   // "Table.col" -> {yl, xl, xr}
   const boxes = {};
+  const colRows = {}; // "Table.col" -> {rect, text}, when traceable
+  const pills = {};   // table -> {g, rect, text}, when traceable
   for (const t of tables) {
     const p = pos[t.name];
     const { cols, more } = shownColumns(t, mode, opts.keyCols || new Set());
@@ -88,7 +92,7 @@ export function renderSchema(svg, tables, opts) {
     const g = el("g", { class: "card", transform: `translate(${p.x},${p.y})`, "data-table": t.name });
     g.append(
       el("rect", { class: "bg", width: W, height: h, rx: 10 }),
-      el("path", { class: "head-fill", d: `M0,10 a10,10 0 0 1 10,-10 h${W - 20} a10,10 0 0 1 10,10 v${HEAD - 10} h${-W} z`, style: "fill: var(--card-head)" }),
+      el("path", { class: "head-fill", d: `M0,10 a10,10 0 0 1 10,-10 h${W - 20} a10,10 0 0 1 10,10 v${HEAD - 10} h${-W} z` }),
       el("line", { class: "head-line", x1: 0, x2: W, y1: HEAD, y2: HEAD }),
       el("text", { class: "tname", x: 12, y: 28 }, t.name),
     );
@@ -103,10 +107,25 @@ export function renderSchema(svg, tables, opts) {
       const y = HEAD + PAD + i * rh;
       const keyish = opts.highlightKeyish && looksLikeKey(c);
       if (keyish) g.append(el("rect", { class: "keyish-bg", x: 5, y: y + 1, width: W - 10, height: rh - 2, rx: 4 }));
-      g.append(el("text", { class: "col mono" + (mode === "columns" ? " small" : "") + (c.pk ? " pk" : "") + (keyish ? " keyish-text" : ""), x: 12, y: y + rh / 2 + 5.5 }, c.name));
+      if (opts.traceable) {
+        const rect = el("rect", { class: "colhit", x: 5, y: y + 1, width: W - 10, height: rh - 2, rx: 4 });
+        g.append(rect);
+        colRows[t.name + "." + c.name] = { rect, card: g };
+      }
+      const label = el("text", { class: "col mono" + (mode === "columns" ? " small" : "") + (c.pk ? " pk" : "") + (keyish ? " keyish-text" : ""), x: 12, y: y + rh / 2 + 5.5 }, c.name);
+      g.append(label);
+      if (opts.traceable) colRows[t.name + "." + c.name].text = label;
       if (c.pk) g.append(el("text", { class: "tag", x: W - 10, y: y + rh / 2 + 4.5, "text-anchor": "end" }, "PK"));
       ports[t.name + "." + c.name] = { y: p.y + y + rh / 2 };
     });
+    if (opts.traceable) {
+      // A tag above the card's top edge, filled in when a query filters this table by a literal.
+      const rect = el("rect", { x: 0, y: -27, width: 0, height: 25, rx: 12.5 });
+      const text = el("text", { class: "mono", x: 0, y: -9, "text-anchor": "middle" });
+      const pg = el("g", { class: "pill", "aria-hidden": "true" }, rect, text);
+      g.append(pg);
+      pills[t.name] = { g: pg, rect, text };
+    }
     if (more) g.append(el("text", { class: "more", x: 12, y: HEAD + PAD + cols.length * rh + 16 }, `+ ${more} more column${more > 1 ? "s" : ""}`));
     if (opts.onTable) {
       g.classList.add("clickable");
@@ -159,7 +178,9 @@ export function renderSchema(svg, tables, opts) {
         d = `M${x1},${y1} C${x1 + s * dx},${y1} ${x2 - s * dx},${y2} ${x2},${y2}`;
       }
     }
-    const g = el("g", { class: `link ${link.kind}`, tabindex: "0", role: "button", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` });
+    const g = el("g", opts.inert
+      ? { class: `link ${link.kind}`, role: "img", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` }
+      : { class: `link ${link.kind}`, tabindex: "0", role: "button", "aria-label": link.aria, "data-link": `${ft}.${fc}>${tt}.${tc}` });
     const line = el("path", { class: "line", d, "marker-end": `url(#arrow-${link.kind === "declared" ? "inferred" : link.kind})` });
     g.append(el("path", { class: "hit", d }), line);
     linkLayer.append(g);
@@ -191,7 +212,7 @@ export function renderSchema(svg, tables, opts) {
   // Labels go on top of every line.
   for (const o of out) if (o.lbl) { const holder = el("g", { class: o.g.getAttribute("class"), "aria-hidden": "true", "data-link": `${o.link.from.join(".")}>${o.link.to.join(".")}` }); holder.append(o.lbl); labelLayer.append(holder); o.lblHolder = holder; holder.addEventListener("click", () => opts.onLink && opts.onLink(o.link, o.g)); }
   if (!opts.view) fitView(svg, [cardLayer, linkLayer, labelLayer]);
-  return { links: out, cards: [...cardLayer.children], boxes };
+  return { links: out, cards: [...cardLayer.children], boxes, cols: colRows, pills };
 }
 
 /** Crop the viewBox to what was drawn, so the graph fills the pane it sits in. */
