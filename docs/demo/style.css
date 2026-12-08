@@ -499,7 +499,7 @@ table.result .tok {
 .fineprint { margin: auto 0 0; padding-top: 4px; font-size: 12.5px; line-height: 1.4; color: var(--faint); }
 
 /* Step 8: the takeaways. Static HTML, like step 0; app.js fills in the numbers once Relate runs. */
-.stage-takeaway { display: flex; flex-direction: column; gap: 20px; flex: 1; min-height: 0; container-type: inline-size; }
+.stage-takeaway { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; container-type: inline-size; }
 .stage-takeaway[hidden] { display: none; }
 .stage-takeaway > * { flex-shrink: 0; animation: enter 0.3s var(--ease) both; }
 .stage-takeaway > :nth-child(2) { animation-delay: 40ms; }
