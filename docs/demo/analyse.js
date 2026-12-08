@@ -10,7 +10,8 @@
 //    (a:SqlColumn)-[:INFERRED_REFERENCES]->(b) lights only the columns at the ends of inferred links.
 // 4. Read the result: cells that are table names, "Table.column" strings, a table paired with
 //    one of its columns, or relationship types. Untyped variable-length hops take their path
-//    from relationship-type lists in the result.
+//    from relationship-type lists in the result. A variable-length hop over a type the picture
+//    does not draw (JOINS_TO) takes its path from the rows, when each row names one link.
 
 const SCHEMA_RELS = new Set(["REFERENCES", "INFERRED_REFERENCES", "CANDIDATE_REFERENCES"]);
 const ID = "(?:[A-Za-z_][A-Za-z0-9_]*|`\\x02*`)";
@@ -397,6 +398,28 @@ export function planTrace(cypher, M, res) {
       // Variable length. Typed: walk the links of those types hop by hop. Untyped: take the hops
       // from relationship-type lists in the result rows.
       let hopTypes = [];
+      // Types the picture has no links for, such as JOINS_TO between SqlTable nodes: when every
+      // result row names one link (both ends as "Table.column"), the rows are the hops, in order.
+      const pictured = r.types.some(t => M.byRelType.has(t) || M.ends.has(t) || SCHEMA_RELS.has(t) || t === "HAS_COLUMN");
+      const perRow = result.rows.map(rr => [...resultLinks(rr, M)]);
+      if ((r.types.length ? !pictured : !result.lists.length) && perRow.length && perRow.length <= 12 && perRow.every(ls => ls.length === 1)) {
+        hopsFromResult = true;
+        let at = new Set(fromTables);
+        const seen = new Set();
+        for (const [k] of perRow) {
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const l = linkByKey.get(k);
+          const waves = walk([l], at, M, r.dir !== "in");
+          const x = waves[0][0];
+          const next = x.reverse ? l.from_table : l.to_table;
+          const cards = at.has(next) ? [] : [next];
+          steps.push({ kind: "rel", waves, cards });
+          cards.forEach(c => touched.cards.add(c));
+          at = new Set([next]);
+        }
+        continue;
+      }
       if (r.types.length) {
         const max = Math.min(r.max, 4);
         for (let h = 0; h < max; h++) hopTypes.push(new Set(r.types));

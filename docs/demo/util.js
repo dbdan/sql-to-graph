@@ -46,16 +46,38 @@ function propsText(p) {
   return "{" + shown.join(", ") + (ents.length > 6 ? `, … ${ents.length - 6} more` : "") + "}";
 }
 
-/** A result table element from an engine result. */
+/** One table cell. Lists show as separate tokens; long text gets room to wrap. */
+function cell(v, type) {
+  if (Array.isArray(v) && v.length && v.every(x => x === null || typeof x !== "object" || x.kind === undefined)) {
+    return el("td", { class: "list-cell" }, el("span", { class: "sr-only" }, "list: "),
+      v.flatMap((x, i) => [el("span", { class: "tok" }, showValue(x)), i < v.length - 1 ? el("span", { class: "sr-only" }, ", ") : null]));
+  }
+  const text = showValue(v, type);
+  if (typeof v !== "number" && text.length > 90) {
+    // Long text shows two lines; the button opens the rest. The whole text is in the page either way.
+    const td = el("td", { class: "long clamped" }, el("span", { class: "clip" }, text));
+    const more = el("button", { class: "cell-more", type: "button", "aria-expanded": "false" }, "Show all");
+    more.addEventListener("click", () => {
+      const open = td.classList.toggle("clamped");
+      more.setAttribute("aria-expanded", String(!open));
+      more.textContent = open ? "Show all" : "Show less";
+    });
+    td.prepend(more);   // floats right, beside the clipped line
+    return td;
+  }
+  return el("td", { class: typeof v === "number" ? "n-cell" : text.length > 48 ? "long" : "" }, text);
+}
+
+/** A result table element from an engine result. Number columns are right-aligned, header included. */
 export function resultTable(res, { maxRows = 500, compact = false } = {}) {
   const cols = res.columns;
   const types = res.columnTypes || [];
   const rows = res.rows.slice(0, maxRows);
+  const numeric = cols.map(c => rows.length > 0 && rows.every(r => r[c] === null || typeof r[c] === "number"));
+  // Break header names after underscores, so a narrow number column can wrap its name.
+  const head = c => c.split(/(?<=_)/).flatMap((part, i) => (i ? [el("wbr"), part] : [part]));
   const table = el("table", { class: "result" + (compact ? " compact" : "") },
-    el("thead", {}, el("tr", {}, cols.map(c => el("th", { scope: "col" }, c)))),
-    el("tbody", {}, rows.map(r => el("tr", {}, cols.map((c, i) => {
-      const v = r[c];
-      return el("td", { class: typeof v === "number" ? "n-cell" : "" }, showValue(v, types[i]));
-    })))));
+    el("thead", {}, el("tr", {}, cols.map((c, i) => el("th", { scope: "col", class: numeric[i] ? "n-cell" : "" }, head(c))))),
+    el("tbody", {}, rows.map(r => el("tr", {}, cols.map((c, i) => cell(r[c], types[i]))))));
   return el("div", { class: "table-wrap" }, table);
 }

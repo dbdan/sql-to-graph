@@ -52,7 +52,7 @@ function shownColumns(t, mode, keyCols) {
  * opts: mode ("rows" | "columns" | "keys"), links [{kind, from:[t,c], to:[t,c], label, aria, data}],
  *       keyCols Set("Table.col"), highlightKeyish, onLink(link, g), onTable(name, g), view [x,y,w,h], path [tables],
  *       traceable (adds a highlight row behind each column and a filter tag per card, for trace.js),
- *       inert (links are pictures, not buttons)
+ *       inert (links are pictures, not buttons), pad (space kept round the drawing when it is cropped to fit)
  */
 export function renderSchema(svg, tables, opts) {
   const mode = opts.mode;
@@ -211,12 +211,12 @@ export function renderSchema(svg, tables, opts) {
   }
   // Labels go on top of every line.
   for (const o of out) if (o.lbl) { const holder = el("g", { class: o.g.getAttribute("class"), "aria-hidden": "true", "data-link": `${o.link.from.join(".")}>${o.link.to.join(".")}` }); holder.append(o.lbl); labelLayer.append(holder); o.lblHolder = holder; holder.addEventListener("click", () => opts.onLink && opts.onLink(o.link, o.g)); }
-  if (!opts.view) fitView(svg, [cardLayer, linkLayer, labelLayer]);
+  if (!opts.view) fitView(svg, [cardLayer, linkLayer, labelLayer], opts.pad ?? 24, opts.traceable ? 28 : null);
   return { links: out, cards: [...cardLayer.children], boxes, cols: colRows, pills };
 }
 
 /** Crop the viewBox to what was drawn, so the graph fills the pane it sits in. */
-function fitView(svg, layers, pad = 24) {
+function fitView(svg, layers, pad = 24, padTop = null) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const layer of layers) {
     if (!layer.childNodes.length) continue;
@@ -225,7 +225,8 @@ function fitView(svg, layers, pad = 24) {
     x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
   }
   if (!isFinite(x0)) return;
-  svg.setAttribute("viewBox", [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].map(v => Math.round(v)).join(" "));
+  const top = Math.max(pad, padTop ?? pad);   // room for a filter tag above a top-row card
+  svg.setAttribute("viewBox", [x0 - pad, y0 - top, x1 - x0 + 2 * pad, y1 - y0 + pad + top].map(v => Math.round(v)).join(" "));
 }
 
 /** Reveal links one at a time. Returns a cancel function. */
