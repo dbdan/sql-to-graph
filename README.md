@@ -2,6 +2,13 @@
 
 Turn a SQLite database into a Relate graph, and recover the relationships its schema never declared.
 
+**What makes it different**
+
+- **It finds the relationships a database never declared**, and stores the evidence for each one in the graph, so people and agents can judge every link. See [How inference works](#how-inference-works).
+- **The result is measured.** On a copy of Chinook with every key removed, it recovers 9 of 11 keys with 0 false positives, against an answer key in this repo. See the [result](#result-on-a-database-with-its-keys-removed).
+- **The graph tells agents how to join tables.** Ask how to join Customer to Genre, and Relate finds the path through keys nobody declared and writes SQL that runs. See [Ask how to join two tables](#ask-how-to-join-two-tables).
+- **One committed file opens three ways:** from the command line, by an agent over MCP, and in a browser tab. See [One file, three ways in](#one-file-three-ways-in).
+
 ## Use case
 
 Many teams inherit a database nobody documented. The tables hold years of data, but the schema never says how they connect. Columns like `cust_no` and `trk_id` are foreign keys in practice, yet nothing declares them. Before you migrate that database, report on it, or let an agent query it, you need to know what connects to what.
@@ -27,6 +34,16 @@ The relationships that matter are the foreign keys, declared or not, and the row
 | Left for a person to review | 3 candidates, including the 2 missed keys |
 
 The two misses are `Customer.SupportRepId` and `Employee.ReportsTo`. Each holds only 3 distinct values and has no name that points at `Employee`. Small sets of integers fit almost any key, so the tool doesn't guess. It files them under `CANDIDATE_REFERENCES` with low confidence and says why. For `ReportsTo`, its best guess is the right one.
+
+## One file, three ways in
+
+![sql-to-graph turns the legacy SQLite file into one Relate file, stores/chinook-legacy.rl, which opens from the command line, from a coding agent over MCP, and in a browser tab through WebAssembly](docs/img/one-file-three-ways.svg)
+
+| Way in | Command | Details |
+| --- | --- | --- |
+| Command line | `relate --database stores/chinook-legacy.rl --read-only "MATCH ..."` | [Setup and run](#setup-and-run) |
+| Agent over MCP | `relate serve --mcp stdio --database stores/chinook-legacy.rl --read-only`, from `.mcp.json` | [Ask an agent](#setup-and-run), `AGENTS.md` |
+| Browser tab | Relate compiled to WebAssembly, nothing to install | [See it in your browser](#see-it-in-your-browser) |
 
 ## See it in your browser
 
