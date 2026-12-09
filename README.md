@@ -2,6 +2,8 @@
 
 Point this at a SQLite file and you get a Relate graph of its schema and its rows. I built it for the foreign keys a schema never declared. It infers those from column names and values.
 
+**[Watch the 2-minute demo video](https://youtu.be/UqAT2uB8NZg)** or [try the live demo in your browser](https://dbdan.github.io/sql-to-graph/).
+
 I tested it on a copy of Chinook with all the keys stripped out. It recovers 9 of 11 keys with 0 false positives, scored against [an answer key in this repo](#result-on-a-database-with-its-keys-removed). Each inferred key keeps the numbers behind it in the graph (a confidence score, the share of values that matched, the orphan count), so you or an agent can check why a link is there.
 
 Because the keys live in the graph, an agent can ask it how to join two tables. Ask for Customer to Genre and Relate finds the path through the undeclared keys, and you get [SQL that runs on the old database](#ask-how-to-join-two-tables). The store is a single file in this repo, and you can open it from the command line, from an agent over MCP, or in a [browser tab](https://dbdan.github.io/sql-to-graph/).
