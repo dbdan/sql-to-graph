@@ -229,7 +229,7 @@ function step1() {
   const g = schemaBlock({ mode: "rows", aria: "Tables in the legacy database, with row counts" });
   stageView.append(
     caption(`${S.tables.length} tables and ${fmtInt(total)} rows, and the schema doesn't say how they connect.`,
-      `Each box is a table in ${S.facts.db.name || "the database"}, read from the graph. The bar is its row count on a log scale.`,
+      "Each box is a table in a fictitious music database, read from the Relate graph. The bar is its row count on a log scale.",
       [["Tables", fmtInt(S.tables.length)], ["Rows", fmtInt(total)], ["Declared foreign keys", fmtInt(declaredCount())]]),
     g.wrap);
   g.render();
@@ -242,8 +242,9 @@ function step2() {
   const g = schemaBlock({ mode: "columns", highlightKeyish: true, aria: "Tables and their columns" });
   stageView.append(
     caption(`${fmtInt(cols.length)} columns, and ${plural(keyish.length, "looks", "look")} like a key without being declared as one.`,
-      `Highlighted: columns that are not their table's primary key, with names that end like a key (Id, _no, _ref, _code). `
-      + (named.length ? `Legacy names like ${named.slice(0, 3).join(", ")} are only a hint.` : ""),
+      `Where is the data, and what is the real id? Good question. `
+      + (named.length ? `Names like ${named.slice(0, 3).join(", ")} are only a hint. ` : "")
+      + `The magic is in the next step, which checks the values themselves and gives each link a confidence you can trust.`,
       [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]],
       legend(["keyish"])),
     g.wrap);
