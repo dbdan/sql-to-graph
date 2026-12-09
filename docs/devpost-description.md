@@ -2,7 +2,7 @@
 
 **Tagline:** Turn a SQLite database into a Relate graph, including the foreign keys it never declared.
 
-**Demo video:** https://youtu.be/UqAT2uB8NZg
+**Demo video:** https://youtu.be/jizo17p_Dhs
 
 **Live demo:** https://dbdan.github.io/sql-to-graph/
 
