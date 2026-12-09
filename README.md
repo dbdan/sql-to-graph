@@ -2,7 +2,7 @@
 
 Point this at a SQLite file and you get a Relate graph of its schema and its rows. I built it for the foreign keys a schema never declared. It infers those from column names and values.
 
-**[Watch the 2-minute demo video](https://youtu.be/UqAT2uB8NZg)** or [try the live demo in your browser](https://dbdan.github.io/sql-to-graph/).
+**[Watch the 2-minute demo video](https://youtu.be/jizo17p_Dhs)** or [try the live demo in your browser](https://dbdan.github.io/sql-to-graph/).
 
 I tested it on a copy of Chinook with all the keys stripped out. It recovers 9 of 11 keys with 0 false positives, scored against [an answer key in this repo](#result-on-a-database-with-its-keys-removed). Each inferred key keeps the numbers behind it in the graph (a confidence score, the share of values that matched, the orphan count), so you or an agent can check why a link is there.
 
