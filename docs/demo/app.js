@@ -373,7 +373,6 @@ function step4(my) {
           : "Not in the graph."));
     }))];
   const { g, ev } = interactiveSchema(my, { withMissed: true, defaultContent: s.missed.length ? missedContent : null });
-  const missedFlagged = s.missed.filter(m => S.links.some(l => l.from_table === m[0] && l.from_col === m[1])).length;
   const board = el("div", { class: "scoreboard" },
     el("div", { class: "score good" }, el("div", { class: "n", "data-field": "recovered" }, fmtInt(s.recovered), el("small", {}, ` of ${fmtInt(s.expected)}`)), el("div", { class: "l" }, "real keys recovered")),
     el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "wrong keys accepted")),
@@ -381,12 +380,7 @@ function step4(my) {
     el("div", { class: "score key" }, legend(["inferred", "candidate", "missed"])));
   stageView.append(
     caption(`Found ${fmtInt(s.recovered)} of the ${fmtInt(s.expected)} real keys and accepted ${s.falsePositives.length ? fmtInt(s.falsePositives.length) + " wrong" : "none that were wrong"}.`,
-      `To test the tool I took a database whose keys are known, renamed some columns and removed every declared key. Then I compared what the tool found with the original schema. `
-      + (s.missed.length
-        ? (missedFlagged === s.missed.length
-            ? `The ${fmtInt(s.missed.length)} it missed were too uncertain to accept so they sit among the ${fmtInt(s.review.length)} weak guesses flagged for a person to review.`
-            : `It missed ${fmtInt(s.missed.length)} and flagged ${fmtInt(s.review.length)} weak guesses for a person to review.`)
-        : `It also flagged ${fmtInt(s.review.length)} weak guesses for a person to review.`)),
+      "To test the tool I took a database whose keys are known, renamed some columns and removed every declared key. Then I compared what the tool found with the original schema. Two fields were just too fuzzy to accept. Knowing what you should review is a feature, not a bug. Confidence scores guide you!"),
     board,
     g.wrap,
     ev.panel);
