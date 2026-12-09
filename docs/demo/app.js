@@ -206,7 +206,7 @@ function showStep(n) {
   if (!STEPS[n]) return;   // steps 0 and 8 are static HTML in the page
   stageView.dataset.step = n;
   const title = document.querySelector(`#steps .step[data-step="${n}"] .title`);
-  stageView.append(el("p", { class: "eyebrow" }, `Step ${n} of ${Object.keys(STEPS).length}` + (title ? ` · ${title.textContent}` : "")));
+  stageView.append(el("p", { class: "eyebrow" }, `Step ${n}` + (title ? ` · ${title.textContent}` : "")));
   STEPS[n](my);
 }
 
