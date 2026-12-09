@@ -2,6 +2,12 @@
 
 **Tagline:** Turn a SQLite database into a Relate graph, including the foreign keys it never declared.
 
+**Demo video:** https://youtu.be/UqAT2uB8NZg
+
+**Live demo:** https://dbdan.github.io/sql-to-graph/
+
+**Code:** https://github.com/dbdan/sql-to-graph
+
 ## Inspiration
 
 Plenty of inherited databases come with no documentation and no declared foreign keys. Columns like `cust_no` and `trk_id` are keys in practice, but you only find that out by reading the data. Until you've worked out what connects to what, you can't safely migrate the database or point an agent at it. Relate's own SQLite migration guide walks you through doing this by hand, and I wanted it to be one command.
