@@ -1,29 +1,34 @@
-# Demo video script (about 1 minute 46 seconds)
+# Demo video script (about 1 minute 54 seconds)
 
-Record at 1920x1080, with a terminal font of 20pt or more and the browser zoomed to 125%. There are six shots, and the voice-over line is under each one. The script runs at about 2.5 words a second and leaves 14 seconds of margin under the 2-minute limit.
+Record at 1920x1080, with a terminal font of 20pt or more and the browser zoomed to 125%. There are eight short shots, and the line to say is under each one. Talk the way you would to a friend at your desk. Smile on the first line. The lines add up to about 235 words, which is about 95 seconds of talking, so there is room to breathe between shots and still finish under the 2-minute limit.
 
 ## Before you record
 
 1. In the repo folder, run `git pull`, then `pip install -e .`.
-2. **Terminal:** clear the screen. Keep the commands from shots 2 and 4 ready to paste. Shot 2 writes to `:memory:`, so it never touches the committed store, which Claude Code's MCP server holds open.
-3. **Browser tab 1:** https://dbdan.github.io/sql-to-graph/ open on step 1.
-4. **Browser tab 2:** https://github.com/dbdan/sql-to-graph, scrolled to the "One Relate file, three ways in" diagram.
-5. **Claude Code:** open in the repo folder. Check that `/mcp` shows `chinook-legacy-graph` as connected, then clear the screen. Paste the prompt in shot 5 instead of typing it, and speed up the wait for the answer when you edit.
+2. **Terminal:** clear the screen. Keep the commands from shots 3 and 5 ready to paste. Shot 3 writes to `:memory:`, so it never touches the committed store, which Claude Code's MCP server holds open.
+3. **Browser:** https://dbdan.github.io/sql-to-graph/ open on step 0. Press Ctrl+F5 once so you have the newest page.
+4. **Claude Code:** open in the repo folder. Check that `/mcp` shows `chinook-legacy-graph` as connected, then clear the screen. Paste the prompt in shot 6 instead of typing it, and speed up the wait for the answer when you edit.
 
 ## Shots
 
 | # | Time | On screen | Say |
 | --- | --- | --- | --- |
-| 1 | 0:00 to 0:12 | Browser, step 1 "The inherited database": eleven tables with nothing connecting them. | "This database has eleven tables and no declared foreign keys. I ran one command, and it rebuilt nine of the eleven relationships in a Relate graph without a wrong guess." |
-| 2 | 0:12 to 0:28 | Terminal: `sql-to-graph data/chinook-legacy.sqlite --out :memory: --infer --answer-key data/chinook-legacy.answer-key.json`. Let the accept and review lines scroll, and stop on the `score:` line. | "It reads the catalog and loads the rows into an embedded Relate graph. Then it works out the keys from the column names and the values. Checked against the original schema, it got nine of eleven right and none wrong." |
-| 3 | 0:28 to 0:48 | Browser, step 3 "Infer the undeclared keys". Let the keys draw in, then click `trk_id` to open its evidence. Then go to step 4 "Check it against the answer key". | "This page is Relate compiled to WebAssembly, so these are live queries in the browser. Click a key and you can see why it was inferred. The two it missed only have three distinct values each, so it puts them on a review list rather than guessing." |
-| 4 | 0:48 to 1:06 | Terminal: `sql-to-graph-joinpath stores/chinook-legacy.rl Customer Genre --check data/chinook-legacy.sqlite`. Hold on the SQL with `cust_no` and `trk_id`, then the "2240 rows" line. | "Here I'm asking how to join Customer to Genre. Relate finds the shortest path through four inferred keys, and the tool writes the SQL with the old column names. It runs, and it returns the same 2,240 rows as the original schema." |
-| 5 | 1:06 to 1:36 | Claude Code. Paste: **Using the chinook-legacy-graph MCP server, which tables depend on Track? Show the Cypher you ran.** Hold on "Called chinook-legacy-graph", the Cypher, and the table with `trk_id` at 0.80 and `PlaylistTrack.TrackId` at 1.00. | "An agent can use the same graph. Claude Code talks to it through Relate's read-only MCP server, and there's no database server to set up. It finds the two tables that depend on Track, and it tells me neither key was declared. The confidence and the reason it shows are stored in the graph." |
-| 6 | 1:36 to 1:46 | Browser tab 2: the README diagram "One Relate file, three ways in". | "So it's one graph file, and you can open it from the command line, an agent or the browser. That's sql-to-graph." |
+| 1 | 0:00 to 0:10 | Browser, step 0 "Connect to Relate": the Relate logo and the six ways in. | "Hi, I'm Dan. This is Relate. It's a fast embedded graph database. No server. Just one file inside your app or your agent." |
+| 2 | 0:10 to 0:24 | Click Next to step 1 "The inherited database", then Next to step 2 "Read the catalog" and let the key-like columns highlight. | "Here's my problem. A music store database with eleven tables and zero declared keys. So where is the data and what is the real id? Names like cust_no are only a hint." |
+| 3 | 0:24 to 0:38 | Terminal: `sql-to-graph data/chinook-legacy.sqlite --out :memory: --infer --answer-key data/chinook-legacy.answer-key.json`. Let the accept and review lines scroll, and stop on the `score:` line. | "So I ran one command. It loads every row into a Relate graph. Then it checks the values themselves and works out which columns are really keys." |
+| 4 | 0:38 to 0:56 | Browser, step 3 "Infer the undeclared keys". Click `trk_id` to open its evidence. Then Next to step 4 "Check it against the answer key" and hold on the three tiles. | "Did it work? I kept the answer key so we can check. It found nine of the eleven real keys and got none wrong. Two were just too fuzzy to accept, so it flags them for review. That's a feature, not a bug." |
+| 5 | 0:56 to 1:16 | Terminal. First paste the join anyone would guess: `python -c "import sqlite3; sqlite3.connect('data/chinook-legacy.sqlite').execute('SELECT * FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId')"` and hold on the last line, `no such column: i.CustomerId`. Then run `sql-to-graph-joinpath stores/chinook-legacy.rl Customer Genre --check data/chinook-legacy.sqlite`. Hold on the SQL with `cust_no` and `trk_id`, then the "2240 rows" line. | "Now the fun part. Here's the join anyone would guess. No such column! So let's ask the graph how to get from Customer to Genre. It finds the path and writes the SQL with the real column names. It runs. 2,240 rows." |
+| 6 | 1:16 to 1:34 | Claude Code. Paste: **Using the chinook-legacy-graph MCP server, which tables depend on Track? Show the Cypher you ran.** Hold on "Called chinook-legacy-graph", the Cypher, and the table with `trk_id` at 0.80 and `PlaylistTrack.TrackId` at 1.00. | "An agent can do the same thing. Claude Code asks the graph over MCP which tables depend on Track. It gets two answers and a confidence score on each. No guessing." |
+| 7 | 1:34 to 1:46 | Browser, step 7 "Ask the graph yourself". Click "Which genres does each country spend on?" and let the graph animate. Then click "What depends on customer 5?". | "You can try it too. Six questions run live in your browser. Click one and watch the query light up the graph." |
+| 8 | 1:46 to 1:54 | Browser, step 8 "What to take away". Hold on the headline. | "Give your agents the map your schema forgot. That's sql-to-graph. Thanks for watching!" |
 
 ## If you run long
 
-Shorten shot 5's line to its first two sentences.
+Drop the `trk_id` click in shot 4 and the second question in shot 7. If you still need time, cut "Hi, I'm Dan." from shot 1.
+
+## Why shot 5 has a before and an after
+
+The failed guess shows the problem in two seconds. The legacy database renamed `CustomerId` to `cust_no` on Invoice, so the obvious join does not run. The graph already knows the real column, so the second command works first time. This is the clearest picture in the video of what an agent gains from the graph.
 
 ## For reference: the Cypher from the MCP test on Dec 7
 
