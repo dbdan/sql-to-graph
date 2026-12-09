@@ -242,7 +242,7 @@ function step2() {
   const g = schemaBlock({ mode: "columns", highlightKeyish: true, aria: "Tables and their columns" });
   stageView.append(
     caption(`${fmtInt(cols.length)} columns, and ${plural(keyish.length, "looks", "look")} like a key without being declared as one.`,
-      `Where is the data, and what is the real id? Good question. `
+      `Where is the data and what is the real id? Good question. `
       + (named.length ? `Names like ${named.slice(0, 3).join(", ")} are only a hint. ` : "")
       + `The magic is in the next step, which checks the values themselves and gives each link a confidence you can trust.`,
       [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]],
@@ -373,14 +373,20 @@ function step4(my) {
           : "Not in the graph."));
     }))];
   const { g, ev } = interactiveSchema(my, { withMissed: true, defaultContent: s.missed.length ? missedContent : null });
+  const missedFlagged = s.missed.filter(m => S.links.some(l => l.from_table === m[0] && l.from_col === m[1])).length;
   const board = el("div", { class: "scoreboard" },
     el("div", { class: "score good" }, el("div", { class: "n", "data-field": "recovered" }, fmtInt(s.recovered), el("small", {}, ` of ${fmtInt(s.expected)}`)), el("div", { class: "l" }, "real keys recovered")),
-    el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "false positives")),
-    el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "left for review")),
+    el("div", { class: "score" + (s.falsePositives.length ? "" : " good") }, el("div", { class: "n", "data-field": "false_positives" }, fmtInt(s.falsePositives.length)), el("div", { class: "l" }, "wrong keys accepted")),
+    el("div", { class: "score" }, el("div", { class: "n", "data-field": "review" }, fmtInt(s.review.length)), el("div", { class: "l" }, "weak guesses flagged for review")),
     el("div", { class: "score key" }, legend(["inferred", "candidate", "missed"])));
   stageView.append(
-    caption(`Recovered ${fmtInt(s.recovered)} of ${fmtInt(s.expected)} keys, with ${plural(s.falsePositives.length, "false positive")}.`,
-      `${S.meta.answer_key_file} holds the keys from the original schema, and the page checks the inferred links against it.`),
+    caption(`Found ${fmtInt(s.recovered)} of the ${fmtInt(s.expected)} real keys and accepted ${s.falsePositives.length ? fmtInt(s.falsePositives.length) + " wrong" : "none that were wrong"}.`,
+      `To test the tool I took a database whose keys are known, renamed some columns and removed every declared key. Then I compared what the tool found with the original schema. `
+      + (s.missed.length
+        ? (missedFlagged === s.missed.length
+            ? `The ${fmtInt(s.missed.length)} it missed were too uncertain to accept so they sit among the ${fmtInt(s.review.length)} weak guesses flagged for a person to review.`
+            : `It missed ${fmtInt(s.missed.length)} and flagged ${fmtInt(s.review.length)} weak guesses for a person to review.`)
+        : `It also flagged ${fmtInt(s.review.length)} weak guesses for a person to review.`)),
     board,
     g.wrap,
     ev.panel);
