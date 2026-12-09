@@ -242,8 +242,9 @@ function step2() {
   const g = schemaBlock({ mode: "columns", highlightKeyish: true, aria: "Tables and their columns" });
   stageView.append(
     caption(`${fmtInt(cols.length)} columns, and ${plural(keyish.length, "looks", "look")} like a key without being declared as one.`,
-      `Highlighted: columns that are not their table's primary key, with names that end like a key (Id, _no, _ref, _code). `
-      + (named.length ? `Legacy names like ${named.slice(0, 3).join(", ")} are only a hint.` : ""),
+      `Where is the data, and what is the real id? Good question. `
+      + (named.length ? `Names like ${named.slice(0, 3).join(", ")} are only a hint. ` : "")
+      + `The magic is in the next step, which checks the values themselves and gives each link a confidence you can trust.`,
       [["Tables", fmtInt(S.tables.length)], ["Columns", fmtInt(cols.length)], ["Look like keys", fmtInt(keyish.length)], ["Declared foreign keys", fmtInt(declaredCount())]],
       legend(["keyish"])),
     g.wrap);
