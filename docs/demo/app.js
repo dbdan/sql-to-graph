@@ -229,7 +229,7 @@ function step1() {
   const g = schemaBlock({ mode: "rows", aria: "Tables in the legacy database, with row counts" });
   stageView.append(
     caption(`${S.tables.length} tables and ${fmtInt(total)} rows, and the schema doesn't say how they connect.`,
-      `Each box is a table in ${S.facts.db.name || "the database"}, read from the graph. The bar is its row count on a log scale.`,
+      "Each box is a table in a fictitious music database, read from the Relate graph. The bar is its row count on a log scale.",
       [["Tables", fmtInt(S.tables.length)], ["Rows", fmtInt(total)], ["Declared foreign keys", fmtInt(declaredCount())]]),
     g.wrap);
   g.render();
