@@ -111,26 +111,26 @@
       <div class="ways">
         <article class="way">
           <h3>Embedded in your code (Python)</h3>
-          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">importer and query runner</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/python/" target="_blank" rel="noopener">Docs<span class="sr-only">: Python, opens in a new tab</span></a></div>
+          <div class="way-meta"><p class="used"><span class="check" title="Used in this project"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4l2.6 2.6L12 5.4"/></svg><span class="sr-only">Used in this project: </span></span><span class="where">importer and query runner</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/python/" target="_blank" rel="noopener">Docs<span class="sr-only">: Python, opens in a new tab</span></a></div>
           <p class="say">The engine runs in your own process. Open a store file and query it with Cypher.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">pip</span> install relate-db</span><span class="ln"><span class="t-kw">import</span> relate</span><span class="ln">db = relate.Database(<span class="t-str">"stores/chinook-legacy.rl"</span>, read_only=<span class="t-kw">True</span>)</span><span class="ln">db.execute(<span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span>)</span></pre>
         </article>
         <article class="way">
           <h3>Command line</h3>
-          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">inspecting the committed store</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/install/" target="_blank" rel="noopener">Docs<span class="sr-only">: command line, opens in a new tab</span></a></div>
+          <div class="way-meta"><p class="used"><span class="check" title="Used in this project"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4l2.6 2.6L12 5.4"/></svg><span class="sr-only">Used in this project: </span></span><span class="where">inspecting the committed store</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/install/" target="_blank" rel="noopener">Docs<span class="sr-only">: command line, opens in a new tab</span></a></div>
           <p class="say">Install the relate binary on macOS, Linux or Windows, then run Cypher on a store file from your shell.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">curl</span> <span class="t-flag">-sSfL</span> https://relatedb.ai/install.sh | <span class="t-bin">bash</span></span><span class="ln"><span class="t-dim">PS&gt; </span><span class="t-bin">irm</span> https://relatedb.ai/install.ps1 | <span class="t-bin">iex</span></span><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span> <span class="t-str">"MATCH (t:SqlTable) RETURN t.name"</span></span></pre>
         </article>
         <article class="way">
           <h3>An agent, over MCP</h3>
-          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">Claude Code, via .mcp.json</span></p><a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: MCP, opens in a new tab</span></a></div>
+          <div class="way-meta"><p class="used"><span class="check" title="Used in this project"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4l2.6 2.6L12 5.4"/></svg><span class="sr-only">Used in this project: </span></span><span class="where">Claude Code, via .mcp.json</span></p><a class="docs" href="https://relatedb.ai/docs/" target="_blank" rel="noopener">Docs<span class="sr-only">: MCP, opens in a new tab</span></a></div>
           <p class="say">Claude Code or any other MCP client can query the committed store read-only.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">relate</span> serve <span class="t-flag">--mcp</span> stdio <span class="t-flag">--database</span> stores/chinook-legacy.rl <span class="t-flag">--read-only</span></span></pre>
           <details class="mcp-json" id="mcp-json" hidden><summary>The repo's .mcp.json starts Relate's MCP server</summary><pre class="code"></pre></details>
         </article>
         <article class="way">
           <h3>In the browser, WebAssembly</h3>
-          <div class="way-meta"><p class="used"><span class="badge">Used in this project</span> <span class="where">this page</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/browser/" target="_blank" rel="noopener">Docs<span class="sr-only">: WebAssembly, opens in a new tab</span></a></div>
+          <div class="way-meta"><p class="used"><span class="check" title="Used in this project"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4l2.6 2.6L12 5.4"/></svg><span class="sr-only">Used in this project: </span></span><span class="where">this page</span></p><a class="docs" href="https://relatedb.ai/docs/get-started/browser/" target="_blank" rel="noopener">Docs<span class="sr-only">: WebAssembly, opens in a new tab</span></a></div>
           <p class="say">The same engine, compiled to WebAssembly, runs in a browser tab with no server behind it.</p>
           <pre class="code"><span class="ln"><span class="t-dim">$ </span><span class="t-bin">npm</span> install @relate/relate-wasm</span><span class="ln"><span class="t-kw">import</span> init, { RelateDb } <span class="t-kw">from</span> <span class="t-str">".../relate.js"</span>;</span><span class="ln"><span class="t-kw">await</span> init();</span><span class="ln"><span class="t-kw">const</span> db = <span class="t-kw">new</span> RelateDb();</span></pre>
         </article>

@@ -468,8 +468,11 @@ table.result .tok {
   border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg);
 }
 .way .docs:hover { text-decoration: underline; }
-.way .used { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--muted); min-height: 40px; }
-.way .used .where { display: block; }
+.way .used { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--muted); min-height: 24px; }
+.way .used .where { display: inline; }
+.way .used:not(.not) { display: flex; align-items: flex-start; gap: 8px; color: var(--text); font-weight: 500; }
+.way .check { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); display: inline-grid; place-items: center; }
+.way .check svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .way .used.not { color: var(--faint); }
 .badge {
   display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 999px; font-size: 12.5px; line-height: 16px; font-weight: 700; vertical-align: 1px;
