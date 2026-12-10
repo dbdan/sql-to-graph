@@ -200,10 +200,10 @@ When the name points at the target, confidence is `containment × (0.5 + 0.5 × 
 
 ## Disclosures
 
-- **AI tools:** built with Claude Code (Claude Fable 5.2 and Claude Opus 5.5), which wrote much of the code, the browser demo, the tests and the docs under my direction. The tool itself doesn't call a model.
-- **API keys:** none needed. Nothing here calls an LLM or a paid service. The optional [Ask an agent](#ask-an-agent) step uses your own MCP client, such as Claude Code.
-- **Prior work:** started December 7, 2026, during the contest period. No earlier code reused.
-- **Third-party:** [Relate](https://relatedb.ai/) 1.5.0 (`relate-db`, the Relate CLI, and `@relate/relate-wasm` in `docs/demo/vendor/relate/`, Apache-2.0), the [Chinook](https://github.com/lerocha/chinook-database) database by Luis Rocha (MIT, see `data/CHINOOK-LICENSE.md`), and `pytest`.
+- API keys: none needed. Nothing here calls an LLM or a paid service. The optional Ask an agent step uses your own subscription for the MCP client such as Claude Code or ChatGPT.
+- AI tools: built in partnership with Claude Code (Claude Fable, Claude Opus) and Codex (Sol, Astra), which wrote much of the code, the browser demo, the tests and the docs under my direction. The tool itself doesn't call a model.
+- Prior work: started December 2, 2026, during the contest period. No earlier code reused.
+- Third-party: Relate 1.5.0 (relate-db, the Relate CLI, @relate/relate-wasm, Apache-2.0), the Chinook database by Luis Rocha (MIT) and pytest.
 
 ## License
 
