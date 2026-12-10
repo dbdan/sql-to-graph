@@ -198,6 +198,18 @@ When the name points at the target, confidence is `containment × (0.5 + 0.5 × 
 - Dates stay as the text SQLite stores.
 - Re-running adds and updates, but doesn't remove rows deleted from the source. Import into a new store for a clean copy.
 
+## Disclosures
+
+**AI tools.** I built this with significant help from Claude Code (Anthropic), using Claude Fable 5.2 and Claude Opus 5.5. Claude wrote much of the Python, the browser demo, the tests and these docs under my direction, and the commits it worked on carry a `Co-Authored-By` line. I chose the problem and the approach, and I reviewed and tested what went in. The inference itself is plain Python and SQL. It doesn't call a model.
+
+**No API keys needed.** Nothing in this repo calls an LLM or any paid service, so the install, the demo script, the tests and the browser demo all run without a key. The one optional step that involves a model is [Ask an agent](#ask-an-agent). That uses your own MCP client, such as Claude Code signed in to your own Anthropic account, and any model that client offers will do. There's nowhere in this project to enter a key.
+
+**Prior work.** I started this project on December 7, 2026, inside the contest period, and it reuses no earlier code of mine. The third-party pieces are:
+
+- [Relate](https://relatedb.ai/) 1.5.0: the `relate-db` Python package, the Relate CLI for the MCP server, and the `@relate/relate-wasm` build copied unchanged into `docs/demo/vendor/relate/` (Apache-2.0, license and notice in that folder)
+- the [Chinook](https://github.com/lerocha/chinook-database) sample database by Luis Rocha (MIT, see `data/CHINOOK-LICENSE.md`)
+- `pytest` for the tests, and Python's standard library for everything else
+
 ## License
 
 Apache-2.0. The Chinook database is MIT licensed by Luis Rocha.
